@@ -1,0 +1,1 @@
+AprilTag v3.4.5 (https://github.com/AprilRobotics/apriltag, commit 94be783), vendored unmodified. Only the tag36h11, tag25h9, tag16h5 and tagStandard41h12 families are included.

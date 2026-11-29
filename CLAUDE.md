@@ -16,8 +16,11 @@ Android app that follows an AprilTag at a set distance and drives a robot base o
   - A32 5G (MT6853, Android 13): apps only get the main back camera (ID 0, 4.6 mm, ~70° HFOV, max analysis 2560×1440) plus two modes of the selfie camera. Hardware level LIMITED with no MANUAL_SENSOR / READ_SENSOR_SETTINGS: no manual focus or exposure (use FocusMode.LOCK), and capture results may not report exposure/ISO. Its "factory calibration" (2875, 2875, 2000, 1500) is just nominal focal length ÷ sensor size, so real calibration is needed there.
   - Honor 50 is the China-market version (MagicOS, ~Android 13): **no Google Play services**. Don't add libraries that need GMS (e.g. Play-services LiteRT/ML Kit variants); use bundled runtimes.
   - S24: logical camera 0 = lenses 2 (ultra-wide, fixed focus), 5 (main), 6 (3× tele), with real per-unit factory calibration. IDs 1 and 3 are the same selfie sensor (3 is a cropped mode).
-- `ui/`: one file per screen, plus shared `SettingRows`. Navigation is a simple `Screen` enum in `MainActivity`.
-- Planned: `calibration/`, `vision/` (tag detection + pose), `robot/` (serial link + fake link), `control/` (follow logic). Keep vision/control free of Android dependencies so they can be unit-tested on the PC.
+- `vision/`: `AprilTag.kt` (JNI wrapper `AprilTagDetector`, `TagDetection`, `Intrinsics`, `bearing()`), `TagPipeline` (runs detection per frame, publishes `TagFrameResult` with rate/timing). Android-free.
+- `calibration/`: `IntrinsicsResolver` picks camera values per frame size: saved checkerboard calibration (`CalibrationStore`, keyed by camera/lens/resolution/zoom) > factory > lens-spec estimate > guess. Distortion uses OpenCV order (k1, k2, p1, p2, k3).
+- `app/src/main/cpp/`: vendored AprilTag 3.4.5 (unmodified, 4 families) + `apriltag_jni.c` (zero-copy Y plane, corner undistortion, pose). Always built `-O3`; arm64-v8a only. NDK 30.0.16248370, CMake 4.1.2.
+- `ui/`: one file per screen, plus shared `SettingRows` and `CameraHost` (`rememberCameraHost()` + `CameraScreenFrame` for permission/header). Navigation is a simple `Screen` enum in `MainActivity`.
+- Planned: checkerboard calibration screen with OpenCV (writes `CalibrationStore`), `robot/` (serial link + fake link), `control/` (follow logic). Keep vision/control free of Android dependencies so they can be unit-tested on the PC.
 
 ## Conventions
 

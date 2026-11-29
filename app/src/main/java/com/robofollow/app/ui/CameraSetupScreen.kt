@@ -57,77 +57,23 @@ import kotlin.math.roundToInt
 
 @Composable
 fun CameraSetupScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    var granted by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                PackageManager.PERMISSION_GRANTED,
-        )
-    }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        granted = it
-    }
-    LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
-
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹ Back") }
-            Text("Camera Setup", style = MaterialTheme.typography.titleLarge)
-        }
-        if (granted) {
-            CameraSetupContent()
-        } else {
-            Column(Modifier.padding(16.dp)) {
-                Text("The camera permission is needed to show the camera.")
-                Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) {
-                    Text("Grant permission")
-                }
-            }
-        }
-    }
+    CameraScreenFrame("Camera Setup", onBack) { CameraSetupContent() }
 }
 
 @Composable
 private fun ColumnScope.CameraSetupContent() {
-    val context = LocalContext.current
-    val owner = LocalLifecycleOwner.current
-    val view = LocalView.current
-    val store = remember { CameraConfigStore(context) }
-    val session = remember { CameraSession(context) }
-    DisposableEffect(Unit) {
-        view.keepScreenOn = true
-        onDispose {
-            view.keepScreenOn = false
-            session.release()
-        }
-    }
-
-    var config by remember { mutableStateOf(store.load()) }
-    var cameras by remember { mutableStateOf<List<CameraEntry>>(emptyList()) }
-    LaunchedEffect(Unit) { cameras = CameraInventory.load(context, session.provider()) }
-
-    val openId by session.openCameraId.collectAsStateWithLifecycle()
-    val frame by session.frameStats.collectAsStateWithLifecycle()
-    val capture by session.captureStats.collectAsStateWithLifecycle()
-    val error by session.error.collectAsStateWithLifecycle()
-
-    val camera = cameras.firstOrNull { it.id == (config.cameraId ?: openId) }
-    val effective = config.coercedTo(camera)
-    val previewView = remember {
-        PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
-    }
-    LaunchedEffect(effective) { session.apply(owner, previewView, effective) }
-
-    val update: (CameraConfig) -> Unit = {
-        config = it
-        store.save(it)
-    }
+    val host = rememberCameraHost()
+    val frame by host.session.frameStats.collectAsStateWithLifecycle()
+    val capture by host.session.captureStats.collectAsStateWithLifecycle()
+    val error by host.session.error.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxWidth().weight(0.45f).background(Color.Black)) {
-        AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-        StatsOverlay(effective, camera, frame, capture, error, Modifier.align(Alignment.TopStart))
+        AndroidView(factory = { host.previewView }, modifier = Modifier.fillMaxSize())
+        StatsOverlay(host.config, host.camera, frame, capture, error, Modifier.align(Alignment.TopStart))
     }
-    CameraSettingsList(effective, camera, cameras, update, session::refocus, Modifier.weight(0.55f))
+    CameraSettingsList(
+        host.config, host.camera, host.cameras, host.update, host.session::refocus, Modifier.weight(0.55f),
+    )
 }
 
 @Composable

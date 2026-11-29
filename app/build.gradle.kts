@@ -17,6 +17,20 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
+
+        ndk {
+            // All test phones (A32 5G, S24, Honor 50) are 64-bit ARM; skipping other ABIs keeps
+            // native build time and APK size down.
+            abiFilters += "arm64-v8a"
+        }
+    }
+
+    ndkVersion = "30.0.16248370"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "4.1.2"
+        }
     }
 
     buildTypes {
