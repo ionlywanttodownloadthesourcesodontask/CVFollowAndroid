@@ -1,0 +1,53 @@
+package com.robofollow.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.robofollow.app.ui.CameraSetupScreen
+import com.robofollow.app.ui.HomeScreen
+import com.robofollow.app.ui.RoboFollowTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            RoboFollowTheme {
+                Surface(Modifier.fillMaxSize()) { App() }
+            }
+        }
+    }
+}
+
+/** Every screen in the app. [ready] = false shows it on the home menu as "coming soon". */
+enum class Screen(val title: String, val description: String, val ready: Boolean) {
+    Home("RoboFollow", "", true),
+    CameraSetup("Camera Setup", "Choose the camera and lens; set zoom, focus and exposure", true),
+    Calibration("Camera Calibration", "Check or measure the camera values used for distance", false),
+    TagDetection("Tag Detection", "Live AprilTag detection with distance and angle", false),
+    RobotControl("Robot Control", "Connect over USB serial and drive manually", false),
+    FollowMode("Follow Mode", "Follow a tag at a set distance", false),
+}
+
+@Composable
+private fun App() {
+    var screen by rememberSaveable { mutableStateOf(Screen.Home) }
+    val goHome = { screen = Screen.Home }
+    BackHandler(enabled = screen != Screen.Home, onBack = goHome)
+
+    when (screen) {
+        Screen.CameraSetup -> CameraSetupScreen(onBack = goHome)
+        // Screens that aren't built yet can't be opened from the menu.
+        else -> HomeScreen(onOpen = { screen = it })
+    }
+}

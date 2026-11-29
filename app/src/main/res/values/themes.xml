@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.RoboFollow" parent="android:Theme.Material.NoActionBar" />
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A simple tag-like square with a camera "eye": placeholder launcher icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,34h40v40h-40z" />
+    <path
+        android:fillColor="#1F3A5F"
+        android:pathData="M40,40h28v28h-28z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M46,46h8v8h-8zM58,54h4v8h-4zM46,58h6v4h-6z" />
+</vector>
