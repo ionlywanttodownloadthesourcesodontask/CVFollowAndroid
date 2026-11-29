@@ -17,6 +17,8 @@ import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -84,6 +86,9 @@ class CameraSession(private val context: Context) {
     private var camera: Camera? = null
     private var boundKey: BindKey? = null
 
+    /** True once a focus lock has been started on the current camera (FocusMode.LOCK). */
+    private var focusLocked = false
+
     /** Called on the analysis thread for every frame, after stats are measured. For later stages. */
     @Volatile
     var frameListener: ((ImageProxy) -> Unit)? = null
@@ -105,6 +110,20 @@ class CameraSession(private val context: Context) {
         camera?.let { applyControls(it, config) }
     }
 
+    /** In FocusMode.LOCK: autofocus again on the centre of the frame, then hold. */
+    fun refocus() {
+        camera?.let { startFocusLock(it) }
+    }
+
+    private fun startFocusLock(cam: Camera) {
+        val centre = SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(0.5f, 0.5f)
+        val action = FocusMeteringAction.Builder(centre, FocusMeteringAction.FLAG_AF)
+            .disableAutoCancel() // keep the lens where autofocus put it until told otherwise
+            .build()
+        cam.cameraControl.startFocusAndMetering(action)
+        focusLocked = true
+    }
+
     fun release() {
         provider?.unbindAll()
         camera = null
@@ -116,6 +135,7 @@ class CameraSession(private val context: Context) {
         val p = provider()
         p.unbindAll()
         camera = null
+        focusLocked = false
 
         val selector = config.cameraId?.let { id ->
             CameraSelector.Builder()
@@ -174,14 +194,22 @@ class CameraSession(private val context: Context) {
             cam.cameraControl.setExposureCompensationIndex(config.exposureCompensation)
         }
 
+        if (config.focusMode != FocusMode.LOCK && focusLocked) {
+            cam.cameraControl.cancelFocusAndMetering()
+            focusLocked = false
+        }
+
         val o = CaptureRequestOptions.Builder()
-        if (config.manualFocus) {
-            o.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_OFF)
-            o.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, config.focusDistanceDiopters)
-        } else {
-            o.setCaptureRequestOption(
+        when (config.focusMode) {
+            FocusMode.AUTO -> o.setCaptureRequestOption(
                 CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE,
             )
+            FocusMode.MANUAL -> {
+                o.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_OFF)
+                o.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, config.focusDistanceDiopters)
+            }
+            // LOCK: leave the AF mode to CameraX, whose focus-and-metering call does the locking.
+            FocusMode.LOCK -> Unit
         }
         if (config.manualExposure) {
             o.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
@@ -203,6 +231,8 @@ class CameraSession(private val context: Context) {
             )
         }
         Camera2CameraControl.from(cam.cameraControl).setCaptureRequestOptions(o.build())
+
+        if (config.focusMode == FocusMode.LOCK && !focusLocked) startFocusLock(cam)
     }
 
     private val captureCallback = object : CameraCaptureSession.CaptureCallback() {

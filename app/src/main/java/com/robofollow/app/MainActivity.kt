@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.robofollow.app.ui.CameraReportScreen
 import com.robofollow.app.ui.CameraSetupScreen
 import com.robofollow.app.ui.HomeScreen
 import com.robofollow.app.ui.RoboFollowTheme
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
 enum class Screen(val title: String, val description: String, val ready: Boolean) {
     Home("RoboFollow", "", true),
     CameraSetup("Camera Setup", "Choose the camera and lens; set zoom, focus and exposure", true),
+    CameraReport("Camera Report", "List every camera the phone exposes, to share for troubleshooting", true),
     Calibration("Camera Calibration", "Check or measure the camera values used for distance", false),
     TagDetection("Tag Detection", "Live AprilTag detection with distance and angle", false),
     RobotControl("Robot Control", "Connect over USB serial and drive manually", false),
@@ -47,6 +49,7 @@ private fun App() {
 
     when (screen) {
         Screen.CameraSetup -> CameraSetupScreen(onBack = goHome)
+        Screen.CameraReport -> CameraReportScreen(onBack = goHome)
         // Screens that aren't built yet can't be opened from the menu.
         else -> HomeScreen(onOpen = { screen = it })
     }

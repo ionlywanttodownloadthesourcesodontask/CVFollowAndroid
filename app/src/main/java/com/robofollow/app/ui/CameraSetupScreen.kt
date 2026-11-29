@@ -46,6 +46,7 @@ import com.robofollow.app.camera.CameraEntry
 import com.robofollow.app.camera.CameraInventory
 import com.robofollow.app.camera.CameraSession
 import com.robofollow.app.camera.CaptureStats
+import com.robofollow.app.camera.FocusMode
 import com.robofollow.app.camera.FrameStats
 import com.robofollow.app.camera.coercedTo
 import kotlin.math.abs
@@ -126,7 +127,7 @@ private fun ColumnScope.CameraSetupContent() {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
         StatsOverlay(effective, camera, frame, capture, error, Modifier.align(Alignment.TopStart))
     }
-    CameraSettingsList(effective, camera, cameras, update, Modifier.weight(0.55f))
+    CameraSettingsList(effective, camera, cameras, update, session::refocus, Modifier.weight(0.55f))
 }
 
 @Composable
@@ -177,6 +178,7 @@ private fun CameraSettingsList(
     camera: CameraEntry?,
     cameras: List<CameraEntry>,
     onChange: (CameraConfig) -> Unit,
+    onRefocus: () -> Unit,
     modifier: Modifier,
 ) {
     Column(
@@ -242,19 +244,29 @@ private fun CameraSettingsList(
 
         // --- Focus ---
         SettingHeader("Focus")
-        val canFocus = lens.minFocusDistanceDiopters > 0f
-        SettingSwitch(
-            "Manual focus",
-            config.manualFocus,
-            { onChange(config.copy(manualFocus = it)) },
-            enabled = canFocus,
-            note = if (canFocus) {
-                "Recommended: a fixed focus keeps distance values stable"
-            } else {
-                "This lens has fixed focus"
-            },
-        )
-        if (config.manualFocus) {
+        val canAutofocus = lens.minFocusDistanceDiopters > 0f
+        val canManualFocus = canAutofocus && camera.lens.supportsManualSensor
+        if (!canAutofocus) {
+            InfoLine("This lens has fixed focus.")
+        } else {
+            val modes = FocusMode.entries.filter { it != FocusMode.MANUAL || canManualFocus }
+            SettingPicker(
+                "Focus mode",
+                config.focusMode.label,
+                modes.map { m -> m.label to { onChange(config.copy(focusMode = m)) } },
+            )
+            if (!canManualFocus) {
+                InfoLine("This camera doesn't offer manual focus control. Use \"Focus once, then lock\" instead.")
+            }
+        }
+        if (config.focusMode == FocusMode.LOCK) {
+            InfoLine(
+                "Point the centre of the frame at something at your follow distance (e.g. the tag), " +
+                    "then tap Refocus. The lens stays there until you refocus or change camera.",
+            )
+            OutlinedButton(onClick = onRefocus) { Text("Refocus now") }
+        }
+        if (config.focusMode == FocusMode.MANUAL) {
             val approx = if (lens.focusCalibration == "Calibrated") "" else " (approx.)"
             SettingSlider(
                 "Focus distance",
@@ -266,7 +278,8 @@ private fun CameraSettingsList(
             InfoLine(
                 "Left = far (∞), right = closest (${formatFocus(lens.minFocusDistanceDiopters)}). " +
                     "Focus distance accuracy: ${lens.focusCalibration.lowercase()}. " +
-                    "Use the Sharpness number to find the sharpest setting.",
+                    "Use the Sharpness number to find the sharpest setting. If the picture doesn't " +
+                    "change, this phone ignores manual focus: use \"Focus once, then lock\".",
             )
         }
 

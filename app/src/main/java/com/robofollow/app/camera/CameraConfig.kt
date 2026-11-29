@@ -17,8 +17,8 @@ data class CameraConfig(
     val analysisWidth: Int = 1280,
     val analysisHeight: Int = 720,
     val zoomRatio: Float = 1f,
-    val manualFocus: Boolean = false,
-    /** Lens focus distance in diopters (1 / metres). 0 = infinity. Used when [manualFocus]. */
+    val focusMode: FocusMode = FocusMode.AUTO,
+    /** Lens focus distance in diopters (1 / metres). 0 = infinity. Used in [FocusMode.MANUAL]. */
     val focusDistanceDiopters: Float = 0f,
     /** Requested aperture (f-number); null = camera default. Most phones have only one. */
     val aperture: Float? = null,
@@ -32,6 +32,17 @@ data class CameraConfig(
     val stabilizationOff: Boolean = true,
 )
 
+enum class FocusMode(val label: String) {
+    /** The camera keeps refocusing; the lens moves, so distance values wobble slightly. */
+    AUTO("Continuous autofocus"),
+
+    /** Autofocus once on the centre, then hold the lens still. Works on any autofocus camera. */
+    LOCK("Focus once, then lock"),
+
+    /** Set the lens distance directly. Needs manual sensor control, and some phones ignore it. */
+    MANUAL("Manual distance"),
+}
+
 /** Returns a copy with every value made valid for [camera] (clamped, or reset if unsupported). */
 fun CameraConfig.coercedTo(camera: CameraEntry?): CameraConfig {
     if (camera == null) return this
@@ -42,7 +53,8 @@ fun CameraConfig.coercedTo(camera: CameraEntry?): CameraConfig {
     val fallbackSize = camera.yuvSizes.firstOrNull { it.width <= 1280 && it.height <= 720 }
         ?: camera.yuvSizes.lastOrNull()
     val zoom = camera.zoomRange
-    val canFocus = lens.minFocusDistanceDiopters > 0f
+    val canAutofocus = lens.minFocusDistanceDiopters > 0f
+    val canManualFocus = canAutofocus && camera.lens.supportsManualSensor
     val canExpose = camera.lens.supportsManualSensor
     val exposureRange = camera.lens.exposureTimeRangeNs
     val isoRange = camera.lens.isoRange
@@ -52,7 +64,11 @@ fun CameraConfig.coercedTo(camera: CameraEntry?): CameraConfig {
         analysisWidth = if (sizeOk) analysisWidth else fallbackSize?.width ?: analysisWidth,
         analysisHeight = if (sizeOk) analysisHeight else fallbackSize?.height ?: analysisHeight,
         zoomRatio = zoomRatio.coerceIn(zoom.start, zoom.endInclusive),
-        manualFocus = manualFocus && canFocus,
+        focusMode = when {
+            !canAutofocus -> FocusMode.AUTO
+            focusMode == FocusMode.MANUAL && !canManualFocus -> FocusMode.LOCK
+            else -> focusMode
+        },
         focusDistanceDiopters = focusDistanceDiopters.coerceIn(0f, lens.minFocusDistanceDiopters),
         aperture = aperture?.takeIf { it in lens.apertures },
         manualExposure = manualExposure && canExpose && exposureRange != null && isoRange != null,
@@ -76,7 +92,10 @@ class CameraConfigStore(context: Context) {
             analysisWidth = prefs.getInt(K_WIDTH, d.analysisWidth),
             analysisHeight = prefs.getInt(K_HEIGHT, d.analysisHeight),
             zoomRatio = prefs.getFloat(K_ZOOM, d.zoomRatio),
-            manualFocus = prefs.getBoolean(K_MANUAL_FOCUS, d.manualFocus),
+            focusMode = prefs.getString(K_FOCUS_MODE, null)
+                ?.let { name -> FocusMode.entries.firstOrNull { it.name == name } }
+                // Older versions stored only a manual-focus switch.
+                ?: if (prefs.getBoolean(K_MANUAL_FOCUS, false)) FocusMode.MANUAL else d.focusMode,
             focusDistanceDiopters = prefs.getFloat(K_FOCUS, d.focusDistanceDiopters),
             aperture = prefs.getFloat(K_APERTURE, -1f).takeIf { it > 0f },
             manualExposure = prefs.getBoolean(K_MANUAL_EXPOSURE, d.manualExposure),
@@ -93,7 +112,8 @@ class CameraConfigStore(context: Context) {
         putInt(K_WIDTH, c.analysisWidth)
         putInt(K_HEIGHT, c.analysisHeight)
         putFloat(K_ZOOM, c.zoomRatio)
-        putBoolean(K_MANUAL_FOCUS, c.manualFocus)
+        putString(K_FOCUS_MODE, c.focusMode.name)
+        remove(K_MANUAL_FOCUS)
         putFloat(K_FOCUS, c.focusDistanceDiopters)
         putFloat(K_APERTURE, c.aperture ?: -1f)
         putBoolean(K_MANUAL_EXPOSURE, c.manualExposure)
@@ -109,7 +129,8 @@ class CameraConfigStore(context: Context) {
         const val K_WIDTH = "analysis_width"
         const val K_HEIGHT = "analysis_height"
         const val K_ZOOM = "zoom_ratio"
-        const val K_MANUAL_FOCUS = "manual_focus"
+        const val K_MANUAL_FOCUS = "manual_focus" // legacy, read once for migration
+        const val K_FOCUS_MODE = "focus_mode"
         const val K_FOCUS = "focus_diopters"
         const val K_APERTURE = "aperture"
         const val K_MANUAL_EXPOSURE = "manual_exposure"
