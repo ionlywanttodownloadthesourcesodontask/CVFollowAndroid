@@ -6,7 +6,7 @@ Android app that follows an AprilTag at a set distance and drives a robot base o
 
 - `.\gradlew.bat assembleDebug` (needs `JAVA_HOME` = Android Studio's `jbr`, already set as a user env var)
 - APK: `app\build\outputs\apk\debug\app-debug.apk`. The user sideloads it onto their phone: **no emulator** on this machine (VM without GPU).
-- Package / applicationId: `com.cvfollow.android` (project folder is still `RoboFollow`). Native library `cvfollow_native`.
+- Package / applicationId: `com.cvfollow.android`. Native library `cvfollow_native`.
 - Kotlin + Jetpack Compose, AGP 9 (built-in Kotlin), compileSdk 37.2, minSdk 28, targetSdk 37.
 
 ## Structure (`app/src/main/java/com/cvfollow/android/`)
