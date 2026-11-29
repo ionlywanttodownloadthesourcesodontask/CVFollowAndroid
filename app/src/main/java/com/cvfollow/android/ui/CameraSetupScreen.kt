@@ -1,4 +1,4 @@
-package com.robofollow.app.ui
+package com.cvfollow.android.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,15 +41,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.robofollow.app.camera.CameraConfig
-import com.robofollow.app.camera.CameraConfigStore
-import com.robofollow.app.camera.CameraEntry
-import com.robofollow.app.camera.CameraInventory
-import com.robofollow.app.camera.CameraSession
-import com.robofollow.app.camera.CaptureStats
-import com.robofollow.app.camera.FocusMode
-import com.robofollow.app.camera.FrameStats
-import com.robofollow.app.camera.coercedTo
+import com.cvfollow.android.camera.CameraConfig
+import com.cvfollow.android.camera.CameraConfigStore
+import com.cvfollow.android.camera.CameraEntry
+import com.cvfollow.android.camera.CameraInventory
+import com.cvfollow.android.camera.CameraSession
+import com.cvfollow.android.camera.CaptureStats
+import com.cvfollow.android.camera.FocusMode
+import com.cvfollow.android.camera.FrameStats
+import com.cvfollow.android.camera.coercedTo
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.min
@@ -67,13 +68,17 @@ private fun ColumnScope.CameraSetupContent() {
     val capture by host.session.captureStats.collectAsStateWithLifecycle()
     val error by host.session.error.collectAsStateWithLifecycle()
 
-    Box(Modifier.fillMaxWidth().weight(0.45f).background(Color.Black)) {
-        AndroidView(factory = { host.previewView }, modifier = Modifier.fillMaxSize())
-        StatsOverlay(host.config, host.camera, frame, capture, error, Modifier.align(Alignment.TopStart))
+    // Landscape: camera preview on the left, settings on the right.
+    Row(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.fillMaxHeight().weight(0.58f).background(Color.Black)) {
+            AndroidView(factory = { host.previewView }, modifier = Modifier.fillMaxSize())
+            StatsOverlay(host.config, host.camera, frame, capture, error, Modifier.align(Alignment.TopStart))
+        }
+        CameraSettingsList(
+            host.config, host.camera, host.cameras, host.update, host.session::refocus,
+            Modifier.weight(0.42f).fillMaxHeight(),
+        )
     }
-    CameraSettingsList(
-        host.config, host.camera, host.cameras, host.update, host.session::refocus, Modifier.weight(0.55f),
-    )
 }
 
 @Composable

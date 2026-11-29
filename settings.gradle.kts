@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "RoboFollow"
+rootProject.name = "CVFollowAndroid"
 include(":app")

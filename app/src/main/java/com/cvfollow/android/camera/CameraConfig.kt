@@ -1,4 +1,4 @@
-package com.robofollow.app.camera
+package com.cvfollow.android.camera
 
 import android.content.Context
 import androidx.core.content.edit

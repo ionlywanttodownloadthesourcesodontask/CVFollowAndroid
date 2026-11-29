@@ -1,4 +1,4 @@
-package com.robofollow.app.ui
+package com.cvfollow.android.ui
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -11,7 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-fun RoboFollowTheme(content: @Composable () -> Unit) {
+fun CvFollowTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val context = LocalContext.current
     val colors = when {

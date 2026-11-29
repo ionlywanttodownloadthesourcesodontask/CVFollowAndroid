@@ -1,4 +1,4 @@
-// JNI bridge between Kotlin (com.robofollow.app.vision.AprilTagNative) and the AprilTag library.
+// JNI bridge between Kotlin (com.cvfollow.android.vision.AprilTagNative) and the AprilTag library.
 //
 // detect() takes the Y (greyscale) plane of a camera frame directly, without copying, runs
 // detection, optionally removes lens distortion from the tag corners, estimates each tag's
@@ -47,7 +47,7 @@ static void family_destroy(int family, apriltag_family_t *tf) {
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_robofollow_app_vision_AprilTagNative_create(
+Java_com_cvfollow_android_vision_AprilTagNative_create(
         JNIEnv *env, jclass clazz, jint family, jint threads, jfloat decimate, jfloat sigma,
         jboolean refine_edges) {
     handle_t *h = calloc(1, sizeof(handle_t));
@@ -67,7 +67,7 @@ Java_com_robofollow_app_vision_AprilTagNative_create(
 }
 
 JNIEXPORT void JNICALL
-Java_com_robofollow_app_vision_AprilTagNative_destroy(JNIEnv *env, jclass clazz, jlong handle) {
+Java_com_cvfollow_android_vision_AprilTagNative_destroy(JNIEnv *env, jclass clazz, jlong handle) {
     handle_t *h = (handle_t *) (intptr_t) handle;
     if (!h) return;
     apriltag_detector_destroy(h->td);
@@ -123,7 +123,7 @@ static void undistort_detection(apriltag_detection_t *det, double fx, double fy,
 //   22-24 translation t in metres (camera frame: x right, y down, z forward, in sensor orientation),
 //   25 pose error (object-space; smaller is better).
 JNIEXPORT jfloatArray JNICALL
-Java_com_robofollow_app_vision_AprilTagNative_detect(
+Java_com_cvfollow_android_vision_AprilTagNative_detect(
         JNIEnv *env, jclass clazz, jlong handle, jobject y_buffer, jint width, jint height,
         jint row_stride, jdouble tag_size, jdouble fx, jdouble fy, jdouble cx, jdouble cy,
         jdoubleArray distortion) {

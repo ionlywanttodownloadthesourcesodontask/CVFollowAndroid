@@ -1,4 +1,4 @@
-package com.robofollow.app.ui
+package com.cvfollow.android.ui
 
 import android.content.Context
 import androidx.compose.foundation.Canvas
@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,13 +42,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.robofollow.app.calibration.CalibrationStore
-import com.robofollow.app.calibration.IntrinsicsResolver
-import com.robofollow.app.vision.DetectorSettings
-import com.robofollow.app.vision.TagFamily
-import com.robofollow.app.vision.TagFrameResult
-import com.robofollow.app.vision.TagPipeline
-import com.robofollow.app.vision.bearing
+import com.cvfollow.android.calibration.CalibrationStore
+import com.cvfollow.android.calibration.IntrinsicsResolver
+import com.cvfollow.android.vision.DetectorSettings
+import com.cvfollow.android.vision.TagFamily
+import com.cvfollow.android.vision.TagFrameResult
+import com.cvfollow.android.vision.TagPipeline
+import com.cvfollow.android.vision.bearing
 import kotlin.math.min
 
 /** Tag detection choices, saved on the phone. Follow mode will reuse them. */
@@ -129,93 +131,96 @@ private fun ColumnScope.TagDetectionContent() {
         }
     }
 
-    Box(Modifier.fillMaxWidth().weight(0.5f).background(Color.Black)) {
-        AndroidView(factory = { host.previewView }, modifier = Modifier.fillMaxSize())
-        TagOverlay(result, mirror = host.camera?.facing == "front", modifier = Modifier.matchParentSize())
+    // Landscape: camera preview on the left, readout and settings on the right.
+    Row(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.fillMaxHeight().weight(0.58f).background(Color.Black)) {
+            AndroidView(factory = { host.previewView }, modifier = Modifier.fillMaxSize())
+            TagOverlay(result, mirror = host.camera?.facing == "front", modifier = Modifier.matchParentSize())
+            Column(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(6.dp),
+            ) {
+                val white = MaterialTheme.typography.bodySmall.copy(color = Color.White)
+                Text(
+                    "%.1f Hz · %.0f ms/frame · %d×%d".format(
+                        result.rateHz, result.detectMs, result.frameWidth, result.frameHeight,
+                    ),
+                    style = white,
+                )
+                Text("${result.detections.size} tag(s)", style = white)
+                result.error?.let { Text(it, style = white.copy(color = Color(0xFFFF6B6B))) }
+            }
+        }
+
         Column(
             Modifier
-                .align(Alignment.TopStart)
-                .padding(6.dp)
-                .background(Color.Black.copy(alpha = 0.55f))
-                .padding(6.dp),
+                .weight(0.42f)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
         ) {
-            val white = MaterialTheme.typography.bodySmall.copy(color = Color.White)
-            Text(
-                "%.1f Hz · %.0f ms/frame · %d×%d".format(
-                    result.rateHz, result.detectMs, result.frameWidth, result.frameHeight,
-                ),
-                style = white,
-            )
-            Text("${result.detections.size} tag(s)", style = white)
-            result.error?.let { Text(it, style = white.copy(color = Color(0xFFFF6B6B))) }
-        }
-    }
+            SettingHeader("Detected tags")
+            if (result.detections.isEmpty()) {
+                InfoLine("None in view.")
+            }
+            result.detections.sortedBy { it.id }.forEach { d ->
+                val b = d.bearing(result.rotationDegrees)
+                Text(
+                    "ID ${d.id}: %.2f m · %s %.1f° · %s %.1f° · turned %.0f°".format(
+                        d.distance,
+                        if (b.horizontalDeg >= 0) "right" else "left", kotlin.math.abs(b.horizontalDeg),
+                        if (b.verticalDeg >= 0) "up" else "down", kotlin.math.abs(b.verticalDeg),
+                        b.tagYawDeg,
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                InfoLine(
+                    "x %.2f  y %.2f  z %.2f m · margin %.0f · corrected bits %d · pose error %.1e".format(
+                        d.tx, d.ty, d.tz, d.decisionMargin, d.hamming, d.poseError,
+                    ),
+                )
+            }
 
-    Column(
-        Modifier
-            .weight(0.5f)
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-    ) {
-        SettingHeader("Detected tags")
-        if (result.detections.isEmpty()) {
-            InfoLine("None in view.")
-        }
-        result.detections.sortedBy { it.id }.forEach { d ->
-            val b = d.bearing(result.rotationDegrees)
-            Text(
-                "ID ${d.id}: %.2f m · %s %.1f° · %s %.1f° · turned %.0f°".format(
-                    d.distance,
-                    if (b.horizontalDeg >= 0) "right" else "left", kotlin.math.abs(b.horizontalDeg),
-                    if (b.verticalDeg >= 0) "up" else "down", kotlin.math.abs(b.verticalDeg),
-                    b.tagYawDeg,
-                ),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            InfoLine(
-                "x %.2f  y %.2f  z %.2f m · margin %.0f · corrected bits %d · pose error %.1e".format(
-                    d.tx, d.ty, d.tz, d.decisionMargin, d.hamming, d.poseError,
-                ),
-            )
-        }
+            SettingHeader("Distance calculation")
+            if (resolved != null) {
+                val k = resolved.intrinsics
+                InfoLine("Camera values from: ${resolved.source.label}")
+                InfoLine(
+                    "fx %.0f  fy %.0f  cx %.0f  cy %.0f px".format(k.fx, k.fy, k.cx, k.cy) +
+                        if (k.distortion.any { it != 0.0 }) " · with lens distortion" else " · no distortion model",
+                )
+            } else {
+                InfoLine("Waiting for frames…")
+            }
+            InfoLine("Camera, lens, resolution and focus come from Camera Setup.")
 
-        SettingHeader("Distance calculation")
-        if (resolved != null) {
-            val k = resolved.intrinsics
-            InfoLine("Camera values from: ${resolved.source.label}")
-            InfoLine(
-                "fx %.0f  fy %.0f  cx %.0f  cy %.0f px".format(k.fx, k.fy, k.cx, k.cy) +
-                    if (k.distortion.any { it != 0.0 }) " · with lens distortion" else " · no distortion model",
+            SettingHeader("Tag settings")
+            SettingPicker(
+                "Tag family",
+                settings.family.label,
+                TagFamily.entries.map { f -> f.label to { settings = settings.copy(family = f).also(tagStore::save) } },
             )
-        } else {
-            InfoLine("Waiting for frames…")
+            TagSizeField(settings.tagSizeMeters) { settings = settings.copy(tagSizeMeters = it).also(tagStore::save) }
+            val decimateOptions = listOf(
+                1f to "Full resolution (slowest, longest range)",
+                1.5f to "1.5× smaller",
+                2f to "2× smaller (default)",
+                3f to "3× smaller",
+                4f to "4× smaller (fastest, shortest range)",
+            )
+            SettingPicker(
+                "Detection image size",
+                decimateOptions.firstOrNull { it.first == settings.decimate }?.second ?: "${settings.decimate}×",
+                decimateOptions.map { (v, label) ->
+                    label to { settings = settings.copy(decimate = v).also(tagStore::save) }
+                },
+            )
+            InfoLine("Distance and angle are always worked out from the full-resolution corners.")
+            Spacer(Modifier.height(24.dp))
         }
-        InfoLine("Camera, lens, resolution and focus come from Camera Setup.")
-
-        SettingHeader("Tag settings")
-        SettingPicker(
-            "Tag family",
-            settings.family.label,
-            TagFamily.entries.map { f -> f.label to { settings = settings.copy(family = f).also(tagStore::save) } },
-        )
-        TagSizeField(settings.tagSizeMeters) { settings = settings.copy(tagSizeMeters = it).also(tagStore::save) }
-        val decimateOptions = listOf(
-            1f to "Full resolution (slowest, longest range)",
-            1.5f to "1.5× smaller",
-            2f to "2× smaller (default)",
-            3f to "3× smaller",
-            4f to "4× smaller (fastest, shortest range)",
-        )
-        SettingPicker(
-            "Detection image size",
-            decimateOptions.firstOrNull { it.first == settings.decimate }?.second ?: "${settings.decimate}×",
-            decimateOptions.map { (v, label) ->
-                label to { settings = settings.copy(decimate = v).also(tagStore::save) }
-            },
-        )
-        InfoLine("Distance and angle are always worked out from the full-resolution corners.")
-        Spacer(Modifier.height(24.dp))
     }
 }
 

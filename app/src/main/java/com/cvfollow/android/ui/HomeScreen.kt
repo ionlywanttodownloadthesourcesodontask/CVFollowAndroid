@@ -1,4 +1,4 @@
-package com.robofollow.app.ui
+package com.cvfollow.android.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,7 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
-import com.robofollow.app.Screen
+import com.cvfollow.android.Screen
 
 @Composable
 fun HomeScreen(onOpen: (Screen) -> Unit) {
@@ -27,7 +27,7 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("RoboFollow", style = MaterialTheme.typography.headlineMedium)
+        Text("CV Follow Android", style = MaterialTheme.typography.headlineMedium)
         Screen.entries.filter { it != Screen.Home }.forEach { screen ->
             Card(
                 onClick = { onOpen(screen) },

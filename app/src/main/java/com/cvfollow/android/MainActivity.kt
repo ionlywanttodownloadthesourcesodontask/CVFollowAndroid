@@ -1,4 +1,4 @@
-package com.robofollow.app
+package com.cvfollow.android
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,18 +13,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.robofollow.app.ui.CameraReportScreen
-import com.robofollow.app.ui.CameraSetupScreen
-import com.robofollow.app.ui.HomeScreen
-import com.robofollow.app.ui.RoboFollowTheme
-import com.robofollow.app.ui.TagDetectionScreen
+import com.cvfollow.android.ui.CameraReportScreen
+import com.cvfollow.android.ui.CameraSetupScreen
+import com.cvfollow.android.ui.HomeScreen
+import com.cvfollow.android.ui.CvFollowTheme
+import com.cvfollow.android.ui.TagDetectionScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            RoboFollowTheme {
+            CvFollowTheme {
                 Surface(Modifier.fillMaxSize()) { App() }
             }
         }
@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
 
 /** Every screen in the app. [ready] = false shows it on the home menu as "coming soon". */
 enum class Screen(val title: String, val description: String, val ready: Boolean) {
-    Home("RoboFollow", "", true),
+    Home("CV Follow Android", "", true),
     CameraSetup("Camera Setup", "Choose the camera and lens; set zoom, focus and exposure", true),
     CameraReport("Camera Report", "List every camera the phone exposes, to share for troubleshooting", true),
     Calibration("Camera Calibration", "Check or measure the camera values used for distance", false),

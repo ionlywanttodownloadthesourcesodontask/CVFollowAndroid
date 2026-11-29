@@ -1,4 +1,4 @@
-# RoboFollow
+# CV Follow Android
 
 Android app that follows an AprilTag at a set distance and drives a robot base over USB serial.
 
@@ -6,9 +6,10 @@ Android app that follows an AprilTag at a set distance and drives a robot base o
 
 - `.\gradlew.bat assembleDebug` (needs `JAVA_HOME` = Android Studio's `jbr`, already set as a user env var)
 - APK: `app\build\outputs\apk\debug\app-debug.apk`. The user sideloads it onto their phone: **no emulator** on this machine (VM without GPU).
+- Package / applicationId: `com.cvfollow.android` (project folder is still `RoboFollow`). Native library `cvfollow_native`.
 - Kotlin + Jetpack Compose, AGP 9 (built-in Kotlin), compileSdk 37.2, minSdk 28, targetSdk 37.
 
-## Structure (`app/src/main/java/com/robofollow/app/`)
+## Structure (`app/src/main/java/com/cvfollow/android/`)
 
 - `camera/`: `CameraConfig` (user choices, saved in SharedPreferences, shared by all camera screens), `CameraInventory` (cameras/lenses and their properties), `CameraSession` (CameraX + Camera2 interop: binds preview + YUV analysis, applies focus/exposure/etc., publishes stats; `frameListener` hook for later stages).
 - `camera/CameraReport`: text dump of every camera ID (including unlisted IDs that answer), shared from the Camera Report screen. Ask the user for it when debugging device-specific camera issues.
@@ -25,5 +26,6 @@ Android app that follows an AprilTag at a set distance and drives a robot base o
 
 ## Conventions
 
+- The app is locked to landscape (`screenOrientation="landscape"`, not sensorLandscape: a 180° flip would not update CameraX target rotation). Camera screens put the preview left and settings right.
 - On the robot the phone can't be connected to a PC, so show diagnostics on screen rather than relying on logcat.
 - Robot safety: send stop on disconnect, on app pause, and when commands stop arriving.

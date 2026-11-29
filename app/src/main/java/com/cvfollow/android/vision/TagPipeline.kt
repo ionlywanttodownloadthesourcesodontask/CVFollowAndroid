@@ -1,4 +1,4 @@
-package com.robofollow.app.vision
+package com.cvfollow.android.vision
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

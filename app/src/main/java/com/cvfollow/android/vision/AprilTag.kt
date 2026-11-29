@@ -1,4 +1,4 @@
-package com.robofollow.app.vision
+package com.cvfollow.android.vision
 
 import java.nio.ByteBuffer
 import kotlin.math.atan2
@@ -85,7 +85,7 @@ object AprilTagNative {
     const val FLOATS_PER_DETECTION = 26
 
     init {
-        System.loadLibrary("robofollow_native")
+        System.loadLibrary("cvfollow_native")
     }
 
     @JvmStatic

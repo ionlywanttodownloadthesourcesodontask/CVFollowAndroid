@@ -1,4 +1,4 @@
-package com.robofollow.app.camera
+package com.cvfollow.android.camera
 
 import android.content.Context
 import android.graphics.ImageFormat
@@ -22,7 +22,7 @@ object CameraReport {
         }
 
         return buildString {
-            appendLine("RoboFollow camera report")
+            appendLine("CV Follow Android camera report")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
             appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

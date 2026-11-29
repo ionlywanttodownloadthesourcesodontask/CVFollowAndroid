@@ -1,4 +1,4 @@
-package com.robofollow.app.ui
+package com.cvfollow.android.ui
 
 import android.content.Intent
 import androidx.annotation.OptIn
@@ -30,7 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.robofollow.app.camera.CameraReport
+import com.cvfollow.android.camera.CameraReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -58,7 +58,7 @@ fun CameraReportScreen(onBack: () -> Unit) {
                 onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "RoboFollow camera report")
+                        putExtra(Intent.EXTRA_SUBJECT, "CV Follow Android camera report")
                         putExtra(Intent.EXTRA_TEXT, report)
                     }
                     context.startActivity(Intent.createChooser(send, "Share camera report"))

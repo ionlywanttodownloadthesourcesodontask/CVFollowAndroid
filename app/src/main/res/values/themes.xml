@@ -1,3 +1,3 @@
 <resources>
-    <style name="Theme.RoboFollow" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.CvFollow" parent="android:Theme.Material.NoActionBar" />
 </resources>

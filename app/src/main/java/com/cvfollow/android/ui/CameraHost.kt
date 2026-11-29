@@ -1,4 +1,4 @@
-package com.robofollow.app.ui
+package com.cvfollow.android.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -30,12 +30,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.robofollow.app.camera.CameraConfig
-import com.robofollow.app.camera.CameraConfigStore
-import com.robofollow.app.camera.CameraEntry
-import com.robofollow.app.camera.CameraInventory
-import com.robofollow.app.camera.CameraSession
-import com.robofollow.app.camera.coercedTo
+import com.cvfollow.android.camera.CameraConfig
+import com.cvfollow.android.camera.CameraConfigStore
+import com.cvfollow.android.camera.CameraEntry
+import com.cvfollow.android.camera.CameraInventory
+import com.cvfollow.android.camera.CameraSession
+import com.cvfollow.android.camera.coercedTo
 
 /** Everything a camera screen needs: the open camera, its settings and the preview view. */
 class CameraHost(

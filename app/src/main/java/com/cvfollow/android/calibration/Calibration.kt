@@ -1,10 +1,10 @@
-package com.robofollow.app.calibration
+package com.cvfollow.android.calibration
 
 import android.content.Context
 import androidx.core.content.edit
-import com.robofollow.app.camera.CameraConfig
-import com.robofollow.app.camera.CameraEntry
-import com.robofollow.app.vision.Intrinsics
+import com.cvfollow.android.camera.CameraConfig
+import com.cvfollow.android.camera.CameraEntry
+import com.cvfollow.android.vision.Intrinsics
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.tan

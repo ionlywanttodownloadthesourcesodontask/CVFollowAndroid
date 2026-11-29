@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.robofollow.app"
+    namespace = "com.cvfollow.android"
     compileSdk {
         version = release(37) {
             minorApiLevel = 2 // Compose 1.13 needs at least 37.1
@@ -12,7 +12,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.robofollow.app"
+        applicationId = "com.cvfollow.android"
         minSdk = 28 // Android 9: first version with per-lens camera info and factory lens calibration
         targetSdk = 37
         versionCode = 1
