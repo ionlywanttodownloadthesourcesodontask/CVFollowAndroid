@@ -23,7 +23,7 @@ Android app that follows an AprilTag at a set distance and drives a robot base o
 - `tools/make_tag_pdf.py`: exact-size vector tag PDFs (patterns read from the vendored family .c, verified against official images); output in `print/`.
 - `ui/`: one file per screen, plus shared `SettingRows` and `CameraHost` (`rememberCameraHost()` + `CameraScreenFrame` for permission/header). Navigation is a simple `Screen` enum in `MainActivity`.
 - `robot/`: `RobotProtocol` (frame `[0xAA][v f32 LE][w f32 LE][CRC-8/SMBUS of first 9 bytes]`, 115200 baud, v m/s, w rad/s positive = left; firmware stops after 250 ms without frames), `DriveController` (streams the current command at 20 Hz on its own thread, always, including zeros; 5 stop frames on close), `RobotLink` + `FakeRobotLink` (Android-free), `UsbSerialLink` (usb-serial-for-android 3.12.0 from JitPack; asserts DTR/RTS like pyserial). Reference: the user's PC script `test_drive.py`.
-- Unit tests (JVM, run on the PC): `.gradlew.bat testDebugUnitTest`. `RobotProtocolTest` pins the frame encoding to the PC script's self-test vector.
+- Unit tests (JVM, run on the PC): `.\gradlew.bat testDebugUnitTest`. `RobotProtocolTest` pins the frame encoding to the PC script's self-test vector.
 - Planned: checkerboard calibration screen with OpenCV (writes `CalibrationStore`; skipped for now, factory values are good enough), `control/` (follow logic). Keep vision/control free of Android dependencies so they can be unit-tested on the PC.
 
 ## Conventions
