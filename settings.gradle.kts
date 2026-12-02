@@ -17,6 +17,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // USB serial drivers (usb-serial-for-android) are only published on JitPack.
+        maven("https://jitpack.io") { content { includeGroup("com.github.mik3y") } }
     }
 }
 
