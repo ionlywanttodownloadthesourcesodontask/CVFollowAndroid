@@ -246,7 +246,7 @@ private fun TagSizeField(sizeMeters: Double, onChange: (Double) -> Unit) {
 
 /** Draws tag outlines and labels over the camera preview. */
 @Composable
-private fun TagOverlay(result: TagFrameResult, mirror: Boolean, modifier: Modifier) {
+internal fun TagOverlay(result: TagFrameResult, mirror: Boolean, modifier: Modifier) {
     val measurer = rememberTextMeasurer()
     Canvas(modifier) {
         val fw = result.frameWidth.toFloat()

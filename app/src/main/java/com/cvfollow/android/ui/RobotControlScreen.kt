@@ -1,10 +1,5 @@
 package com.cvfollow.android.ui
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.hardware.usb.UsbManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -25,15 +20,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,168 +34,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.core.content.edit
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.cvfollow.android.robot.DriveController
-import com.cvfollow.android.robot.DriveStats
-import com.cvfollow.android.robot.FakeRobotLink
-import com.cvfollow.android.robot.RobotLink
 import com.cvfollow.android.robot.RobotProtocol
-import com.cvfollow.android.robot.UsbSerialDeviceInfo
-import com.cvfollow.android.robot.UsbSerialLink
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Manual driving choices, saved on the phone. */
-data class RobotSettings(
-    val baud: Int = RobotProtocol.DEFAULT_BAUD,
-    /** Full joystick forward = this speed, m/s. */
-    val maxSpeed: Float = 0.10f,
-    /** Full joystick sideways = this turn rate, rad/s. */
-    val maxTurn: Float = 0.50f,
-    /** Flip turning if the robot turns the opposite way to the joystick. */
-    val invertTurn: Boolean = false,
-)
-
-class RobotSettingsStore(context: Context) {
-    private val prefs = context.getSharedPreferences("robot_settings", Context.MODE_PRIVATE)
-
-    fun load(): RobotSettings {
-        val d = RobotSettings()
-        return RobotSettings(
-            baud = prefs.getInt("baud", d.baud),
-            maxSpeed = prefs.getFloat("max_speed", d.maxSpeed),
-            maxTurn = prefs.getFloat("max_turn", d.maxTurn),
-            invertTurn = prefs.getBoolean("invert_turn", d.invertTurn),
-        )
-    }
-
-    fun save(s: RobotSettings) = prefs.edit {
-        putInt("baud", s.baud)
-        putFloat("max_speed", s.maxSpeed)
-        putFloat("max_turn", s.maxTurn)
-        putBoolean("invert_turn", s.invertTurn)
-    }
-}
-
-private val BAUD_RATES = listOf(9_600, 19_200, 38_400, 57_600, 115_200, 230_400, 460_800, 921_600)
-
 @Composable
 fun RobotControlScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val view = LocalView.current
-    val scope = rememberCoroutineScope()
     val store = remember { RobotSettingsStore(context) }
     var settings by remember { mutableStateOf(store.load()) }
-
-    var devices by remember { mutableStateOf(UsbSerialLink.list(context)) }
-    var selectedName by remember { mutableStateOf(devices.firstOrNull()?.device?.deviceName) }
-    var pendingPermissionFor by remember { mutableStateOf<String?>(null) }
-    var controller by remember { mutableStateOf<DriveController?>(null) }
-    var connectedDevice by remember { mutableStateOf<String?>(null) }
-    var status by remember { mutableStateOf("Not connected") }
+    val conn = rememberRobotConnection(settings.baud)
+    val stats by conn.collectStats()
     var stick by remember { mutableStateOf(Offset.Zero) }
-
-    fun refresh() {
-        devices = UsbSerialLink.list(context)
-        if (devices.none { it.device.deviceName == selectedName }) {
-            selectedName = devices.firstOrNull()?.device?.deviceName
-        }
-    }
-
-    fun disconnect(reason: String) {
-        val c = controller ?: return
-        controller = null
-        connectedDevice = null
-        stick = Offset.Zero
-        status = reason
-        // close() sends stop frames and waits briefly, so keep it off the UI thread.
-        Thread({ c.close() }, "drive-close").start()
-    }
-
-    fun startDriving(link: RobotLink, deviceName: String?) {
-        val c = DriveController(link)
-        c.start()
-        controller = c
-        connectedDevice = deviceName
-        status = "Connected: ${link.name}"
-    }
-
-    fun connect(info: UsbSerialDeviceInfo) {
-        if (!UsbSerialLink.hasPermission(context, info.device)) {
-            pendingPermissionFor = info.device.deviceName
-            status = "Waiting for USB permission… (tap Allow)"
-            UsbSerialLink.requestPermission(context, info.device)
-            return
-        }
-        status = "Connecting…"
-        scope.launch {
-            try {
-                val link = withContext(Dispatchers.IO) { UsbSerialLink.open(context, info, settings.baud) }
-                startDriving(link, info.device.deviceName)
-            } catch (e: Exception) {
-                status = "Couldn't connect: ${e.message ?: e.javaClass.simpleName}"
-            }
-        }
-    }
-
-    // USB permission answers and unplug events.
-    DisposableEffect(Unit) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context, intent: Intent) {
-                when (intent.action) {
-                    UsbSerialLink.ACTION_USB_PERMISSION -> {
-                        val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-                        val wanted = pendingPermissionFor
-                        pendingPermissionFor = null
-                        refresh()
-                        if (!granted) {
-                            status = "USB permission denied"
-                        } else {
-                            devices.firstOrNull { it.device.deviceName == wanted }?.let { connect(it) }
-                        }
-                    }
-                    UsbManager.ACTION_USB_DEVICE_DETACHED -> {
-                        refresh()
-                        if (connectedDevice != null && devices.none { it.device.deviceName == connectedDevice }) {
-                            disconnect("Robot unplugged")
-                        }
-                    }
-                }
-            }
-        }
-        val filter = IntentFilter().apply {
-            addAction(UsbSerialLink.ACTION_USB_PERMISSION)
-            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
-        }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose {
-            context.unregisterReceiver(receiver)
-            disconnect("Not connected")
-        }
-    }
-
-    // Safety: leaving the screen or the app disconnects, which stops the robot.
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { disconnect("Disconnected because the app was paused") }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh() }
-
-    DisposableEffect(controller) {
-        view.keepScreenOn = controller != null
-        onDispose { view.keepScreenOn = false }
-    }
-
-    val statsFlow = remember(controller) { controller?.stats ?: MutableStateFlow(DriveStats()) }
-    val stats by statsFlow.collectAsStateWithLifecycle()
+    conn.onDisconnected = { stick = Offset.Zero }
 
     // Joystick position -> drive command. y up = forward; x right = turn right (negative w).
     fun applyStick(s: Offset) {
@@ -211,7 +56,7 @@ fun RobotControlScreen(onBack: () -> Unit) {
         val x = if (abs(s.x) < DEADZONE) 0f else s.x
         val y = if (abs(s.y) < DEADZONE) 0f else s.y
         val turnSign = if (settings.invertTurn) 1f else -1f
-        controller?.setCommand(y * settings.maxSpeed, x * settings.maxTurn * turnSign)
+        conn.controller?.setCommand(y * settings.maxSpeed, x * settings.maxTurn * turnSign)
     }
 
     fun updateSettings(s: RobotSettings) {
@@ -234,51 +79,7 @@ fun RobotControlScreen(onBack: () -> Unit) {
                     .padding(horizontal = 16.dp),
             ) {
                 SettingHeader("Connection")
-                val connected = controller != null
-                if (devices.isEmpty()) {
-                    InfoLine("No USB serial adapter found. Plug the robot in (USB-C OTG adapter if needed), then tap Refresh.")
-                } else {
-                    SettingPicker(
-                        "USB device",
-                        devices.firstOrNull { it.device.deviceName == selectedName }?.label ?: "Choose…",
-                        devices.map { d -> d.label to { selectedName = d.device.deviceName } },
-                        enabled = !connected,
-                    )
-                }
-                SettingPicker(
-                    "Baud rate",
-                    "${settings.baud}",
-                    BAUD_RATES.map { b -> "$b" to { updateSettings(settings.copy(baud = b)) } },
-                    enabled = !connected,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (connected) {
-                        Button(onClick = { disconnect("Disconnected") }) { Text("Disconnect") }
-                    } else {
-                        Button(
-                            onClick = { devices.firstOrNull { it.device.deviceName == selectedName }?.let { connect(it) } },
-                            enabled = selectedName != null,
-                        ) { Text("Connect") }
-                        OutlinedButton(onClick = { refresh() }) { Text("Refresh") }
-                    }
-                }
-                if (!connected) {
-                    OutlinedButton(onClick = { startDriving(FakeRobotLink(), null) }) {
-                        Text("Test without robot (fake connection)")
-                    }
-                }
-                Text(status, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
-
-                SettingHeader("Link")
-                InfoLine(
-                    if (stats.running) {
-                        "Sending at %.1f Hz · %d frames · %d errors".format(stats.measuredHz, stats.framesSent, stats.writeErrors)
-                    } else {
-                        "Not sending"
-                    },
-                )
-                stats.lastError?.let { InfoLine("Last error: $it") }
-                if (stats.lastFrameHex.isNotEmpty()) InfoLine("Last frame: ${stats.lastFrameHex}")
+                RobotConnectionPanel(conn, settings, ::updateSettings)
                 InfoLine(
                     "Frames go out every 50 ms (20 Hz), even when stopped; the robot stops by itself if they " +
                         "stop for ${RobotProtocol.FIRMWARE_WATCHDOG_MS} ms.",
@@ -303,7 +104,7 @@ fun RobotControlScreen(onBack: () -> Unit) {
                     "Invert turning",
                     settings.invertTurn,
                     { updateSettings(settings.copy(invertTurn = it)) },
-                    note = "Use this if the robot turns the opposite way to the joystick",
+                    note = "Use this if the robot turns the opposite way to the joystick (also applies to Follow Mode)",
                 )
                 Spacer(Modifier.height(24.dp))
             }
@@ -320,28 +121,34 @@ fun RobotControlScreen(onBack: () -> Unit) {
                 )
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Joystick(
-                        enabled = controller != null,
+                        enabled = conn.connected,
                         knob = stick,
                         onChange = { applyStick(it) },
                         modifier = Modifier.size(240.dp),
                     )
                 }
                 Text(
-                    if (controller != null) "Hold and drag to drive. Let go to stop." else "Connect to drive.",
+                    if (conn.connected) "Hold and drag to drive. Let go to stop." else "Connect to drive.",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Button(
-                    onClick = {
-                        controller?.stop()
-                        disconnect("STOP pressed: disconnected")
-                    },
-                    enabled = controller != null,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.White),
-                    modifier = Modifier.fillMaxWidth(0.8f).height(56.dp),
-                ) { Text("STOP", style = MaterialTheme.typography.titleLarge) }
+                StopButton(enabled = conn.connected) {
+                    conn.controller?.stop()
+                    conn.disconnect("STOP pressed: disconnected")
+                }
             }
         }
     }
+}
+
+/** Big red button. */
+@Composable
+fun StopButton(enabled: Boolean, label: String = "STOP", onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.White),
+        modifier = Modifier.fillMaxWidth(0.8f).height(56.dp),
+    ) { Text(label, style = MaterialTheme.typography.titleLarge) }
 }
 
 private const val DEADZONE = 0.08f

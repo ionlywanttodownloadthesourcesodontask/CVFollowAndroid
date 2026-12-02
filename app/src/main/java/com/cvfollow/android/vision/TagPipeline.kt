@@ -39,6 +39,10 @@ class TagPipeline : AutoCloseable {
     @Volatile
     var intrinsicsProvider: (width: Int, height: Int) -> Intrinsics = { w, h -> defaultGuess(w, h) }
 
+    /** Called on the analysis thread right after each frame's result is ready, e.g. to steer. */
+    @Volatile
+    var onResult: ((TagFrameResult) -> Unit)? = null
+
     @Volatile
     private var closed = false
 
@@ -75,7 +79,7 @@ class TagPipeline : AutoCloseable {
             windowStartNs = end
         }
 
-        _result.value = TagFrameResult(
+        val r = TagFrameResult(
             detections = detections,
             frameWidth = width,
             frameHeight = height,
@@ -84,6 +88,8 @@ class TagPipeline : AutoCloseable {
             rateHz = rateHz,
             intrinsics = intrinsics,
         )
+        _result.value = r
+        onResult?.invoke(r)
     }
 
     override fun close() {

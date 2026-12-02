@@ -46,16 +46,24 @@ data class DriveStats(
     val w: Float = 0f,
     val lastFrameHex: String = "",
     val running: Boolean = false,
+    /** True when stop frames are being sent because no fresh command arrived in time. */
+    val commandTimedOut: Boolean = false,
 )
 
 /**
  * Streams drive frames to [link] at [rateHz] on its own thread, always, including zero
  * commands, so the firmware's watchdog stays fed. [setCommand] changes what is sent from the
  * next frame on. [close] stops the loop, sends a few stop frames and closes the link.
+ *
+ * With [commandTimeoutMs] set, stop frames are sent whenever [setCommand] hasn't been called for
+ * that long: if whatever produces commands (e.g. the camera) stalls, the robot stops instead of
+ * carrying on with the last command. Leave it null for manual driving, where a finger can hold a
+ * joystick still without new events.
  */
 class DriveController(
     private val link: RobotLink,
     private val rateHz: Double = RobotProtocol.SEND_RATE_HZ,
+    private val commandTimeoutMs: Long? = null,
 ) : AutoCloseable {
 
     private val executor = Executors.newSingleThreadScheduledExecutor { r ->
@@ -67,6 +75,9 @@ class DriveController(
 
     @Volatile
     private var command = 0f to 0f
+
+    @Volatile
+    private var commandAtNs = System.nanoTime()
 
     @Volatile
     private var closed = false
@@ -91,13 +102,16 @@ class DriveController(
     /** Forward speed in m/s and turn rate in rad/s (positive = turn left / anticlockwise). */
     fun setCommand(v: Float, w: Float) {
         command = (if (v.isFinite()) v else 0f) to (if (w.isFinite()) w else 0f)
+        commandAtNs = System.nanoTime()
     }
 
     fun stop() = setCommand(0f, 0f)
 
     private fun tick() {
         if (closed) return
-        val (v, w) = command
+        val timedOut = commandTimeoutMs != null &&
+            System.nanoTime() - commandAtNs > commandTimeoutMs * 1_000_000L
+        val (v, w) = if (timedOut) 0f to 0f else command
         val frame = RobotProtocol.encode(v, w)
         try {
             link.write(frame)
@@ -124,6 +138,7 @@ class DriveController(
             w = w,
             lastFrameHex = RobotProtocol.toHex(frame),
             running = true,
+            commandTimedOut = timedOut,
         )
     }
 

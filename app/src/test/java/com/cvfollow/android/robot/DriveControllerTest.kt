@@ -61,6 +61,35 @@ class DriveControllerTest {
     }
 
     @Test
+    fun staleCommandBecomesStopWhenTimeoutSet() {
+        val link = RecordingLink()
+        val c = DriveController(link, commandTimeoutMs = 200)
+        c.start()
+        c.setCommand(0.2f, 0f)
+        Thread.sleep(100)
+        val early = link.snapshot().last().second
+        Thread.sleep(300) // no new command for 400 ms > 200 ms timeout
+        val late = link.snapshot().last().second
+        val stats = c.stats.value
+        c.close()
+        assertArrayEquals(RobotProtocol.encode(0.2f, 0f), early)
+        assertArrayEquals(RobotProtocol.encode(0f, 0f), late)
+        assertTrue(stats.commandTimedOut)
+    }
+
+    @Test
+    fun withoutTimeoutCommandIsHeld() {
+        val link = RecordingLink()
+        val c = DriveController(link)
+        c.start()
+        c.setCommand(0.2f, 0f)
+        Thread.sleep(400)
+        val last = link.snapshot().last().second
+        c.close()
+        assertArrayEquals(RobotProtocol.encode(0.2f, 0f), last)
+    }
+
+    @Test
     fun keepsSendingWhenWritesFail() {
         var attempts = 0
         val flaky = object : RobotLink {
