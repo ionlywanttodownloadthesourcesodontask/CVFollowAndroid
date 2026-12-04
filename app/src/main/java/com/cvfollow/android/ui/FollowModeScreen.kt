@@ -245,13 +245,13 @@ private fun ColumnScope.FollowModeContent() {
                     { update(settings.copy(targetDistance = (it * 20).roundToInt() / 20f)) },
                 )
                 SettingSlider(
-                    "Max speed", "%.2f m/s".format(settings.maxSpeed), settings.maxSpeed, 0.05f..1.0f,
+                    "Max speed", "%.2f m/s".format(settings.maxSpeed), settings.maxSpeed, 0.05f..2.0f,
                     { update(settings.copy(maxSpeed = (it * 20).roundToInt() / 20f)) },
                 )
                 SettingSlider(
                     "Max turn rate",
                     "%.2f rad/s (%.0f°/s)".format(settings.maxTurn, Math.toDegrees(settings.maxTurn.toDouble())),
-                    settings.maxTurn, 0.1f..3.0f,
+                    settings.maxTurn, 0.1f..6.0f,
                     { update(settings.copy(maxTurn = (it * 20).roundToInt() / 20f)) },
                 )
                 SettingSwitch(
