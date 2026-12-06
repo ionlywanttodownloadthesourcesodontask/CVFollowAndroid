@@ -45,7 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
+import com.cvfollow.android.calibration.CalibrationStore
+import com.cvfollow.android.calibration.IntrinsicsResolver
 import com.cvfollow.android.ml.ModelStatus
+import com.cvfollow.android.vision.Torso
 import com.cvfollow.android.ml.PoseFrameResult
 import com.cvfollow.android.ml.PosePipeline
 import com.cvfollow.android.vision.Coco
@@ -76,8 +80,20 @@ private fun ColumnScope.PoseDetectionContent() {
     var targetId by remember { mutableStateOf<Int?>(null) }
     var selecting by remember { mutableStateOf(false) }
     var selectMessage by remember { mutableStateOf<String?>(null) }
+    /** How far the person stands from the camera when they are selected; calibrates distance. */
+    var calibrationDistance by remember { mutableFloatStateOf(1.5f) }
+    var calibrationInfo by remember { mutableStateOf<String?>(null) }
 
     val pipeline = remember { PosePipeline(context.applicationContext, POSE_MODEL_ASSET, REID_MODEL_ASSET) }
+    val calibrationStore = remember { CalibrationStore(context) }
+    LaunchedEffect(host.config, host.camera, host.openCameraId) {
+        val config = host.config
+        val camera = host.camera
+        val id = host.openCameraId
+        pipeline.intrinsicsProvider = { w, h ->
+            IntrinsicsResolver.resolve(calibrationStore, id, config, camera, w, h).intrinsics
+        }
+    }
     DisposableEffect(host.session) {
         host.session.frameListener = { image -> pipeline.process(image) }
         onDispose {
@@ -98,13 +114,21 @@ private fun ColumnScope.PoseDetectionContent() {
             PoseOverlay(
                 result, targetId, keypointThreshold, showSkeleton, selecting,
                 mirror = host.camera?.facing == "front",
-                onTapPerson = { id ->
-                    if (id == null) {
-                        selectMessage = "That person has no ID yet: wait a moment and tap again."
-                    } else {
-                        targetId = id
-                        selecting = false
-                        selectMessage = null
+                onTapPerson = { tapped, index ->
+                    val id = tapped.ids.getOrNull(index)?.id
+                    val torso = tapped.people.getOrNull(index)?.let { Torso.lengthPx(it) }
+                    when {
+                        id == null -> selectMessage = "That person has no ID yet: wait a moment and tap again."
+                        torso == null -> selectMessage =
+                            "Can't see that person's shoulders and hips, so distance can't be calibrated. " +
+                                "Step back or tilt the camera, then tap again."
+                        else -> {
+                            pipeline.lockTarget(id, torso, calibrationDistance)
+                            targetId = id
+                            selecting = false
+                            selectMessage = null
+                            calibrationInfo = "Calibrated: torso %.0f px at %.2f m".format(torso, calibrationDistance)
+                        }
                     }
                 },
                 modifier = Modifier.matchParentSize(),
@@ -156,15 +180,45 @@ private fun ColumnScope.PoseDetectionContent() {
                 },
                 style = MaterialTheme.typography.bodyLarge,
             )
+            val pos = result.targetPosition
+            if (pos != null) {
+                Text(
+                    "%.2f m · heading %.1f° %s".format(pos.distance, abs(pos.headingDeg), if (pos.headingDeg >= 0) "right" else "left"),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                InfoLine(
+                    "Position: %.2f m forward, %.2f m %s · torso %.0f px".format(
+                        pos.forward, abs(pos.lateral), if (pos.lateral >= 0) "right" else "left", pos.torsoPx,
+                    ),
+                )
+            } else if (targetIndex >= 0) {
+                InfoLine("Distance: shoulders/hips not visible")
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (selecting) {
                     TextButton(onClick = { selecting = false; selectMessage = null }) { Text("Cancel") }
                 } else {
                     Button(onClick = { selecting = true }, enabled = status is ModelStatus.Ready) { Text("Select target") }
                 }
-                OutlinedButton(onClick = { targetId = null }, enabled = targetId != null) { Text("Clear") }
+                OutlinedButton(
+                    onClick = {
+                        targetId = null
+                        pipeline.clearTarget()
+                        calibrationInfo = null
+                    },
+                    enabled = targetId != null,
+                ) { Text("Clear") }
             }
             selectMessage?.let { InfoLine(it) }
+            SettingSlider(
+                "Distance when selecting", "%.2f m".format(calibrationDistance), calibrationDistance, 0.5f..4f,
+                { calibrationDistance = (it * 20).roundToInt() / 20f },
+            )
+            InfoLine(
+                "Stand this far from the camera, facing it or with your back to it, when you're selected. " +
+                    "Distance afterwards comes from how big your torso (shoulder to hip) looks compared with then.",
+            )
+            calibrationInfo?.let { InfoLine(it) }
 
             SettingHeader("People")
             result.people.forEachIndexed { i, p ->
@@ -174,7 +228,9 @@ private fun ColumnScope.PoseDetectionContent() {
             InfoLine("Known IDs this session: ${pipeline.gallery.knownIds.size}")
             OutlinedButton(onClick = {
                 pipeline.gallery.reset()
+                pipeline.clearTarget()
                 targetId = null
+                calibrationInfo = null
             }) { Text("Reset IDs") }
 
             SettingHeader("Matching")
@@ -232,7 +288,7 @@ private fun idLabel(pid: PersonId?, targetId: Int?): String = when {
 
 /**
  * Draws boxes with IDs, skeletons and keypoints over the preview (upright-frame coordinates).
- * While [selecting], tapping a person reports their ID (null if they have none yet).
+ * While [selecting], tapping a person reports the frame tapped on and their index in its people.
  */
 @Composable
 private fun PoseOverlay(
@@ -242,7 +298,7 @@ private fun PoseOverlay(
     showSkeleton: Boolean,
     selecting: Boolean,
     mirror: Boolean,
-    onTapPerson: (Int?) -> Unit,
+    onTapPerson: (PoseFrameResult, Int) -> Unit,
     modifier: Modifier,
 ) {
     val measurer = rememberTextMeasurer()
@@ -265,7 +321,7 @@ private fun PoseOverlay(
                 val hit = r.people.indices
                     .filter { i -> r.people[i].let { fx in it.x1..it.x2 && fy in it.y1..it.y2 } }
                     .minByOrNull { i -> r.people[i].let { (it.x2 - it.x1) * (it.y2 - it.y1) } }
-                if (hit != null) onTap(r.ids.getOrNull(hit)?.id)
+                if (hit != null) onTap(r, hit)
             }
         },
     ) {
@@ -300,8 +356,11 @@ private fun PoseOverlay(
                 style = Stroke(width = if (isTarget) 9f else 4f),
             )
             val sim = pid?.similarity?.takeIf { !it.isNaN() }?.let { " · %.2f".format(it) } ?: ""
+            val where = result.targetPosition?.takeIf { isTarget }?.let {
+                " · %.2f m · %.0f° %s".format(it.distance, abs(it.headingDeg), if (it.headingDeg >= 0) "R" else "L")
+            } ?: ""
             drawText(
-                measurer, idLabel(pid, targetId) + sim, topLeft = Offset(left, a.y),
+                measurer, idLabel(pid, targetId) + where + sim, topLeft = Offset(left, a.y),
                 style = TextStyle(
                     color = if (isTarget) Color.Black else Color.White,
                     fontSize = if (isTarget) 16.sp else 13.sp,

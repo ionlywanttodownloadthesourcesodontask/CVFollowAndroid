@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.camera.core.ImageProxy
 import com.cvfollow.android.vision.GallerySettings
 import com.cvfollow.android.vision.ImagePrepNative
+import com.cvfollow.android.vision.Intrinsics
+import com.cvfollow.android.vision.TargetPosition
+import com.cvfollow.android.vision.TargetRanger
 import com.cvfollow.android.vision.Letterbox
 import com.cvfollow.android.vision.PersonGallery
 import com.cvfollow.android.vision.PersonId
@@ -36,6 +39,10 @@ data class PoseFrameResult(
     val reidMs: Float = 0f,
     /** Frames processed per second, averaged over about a second. */
     val rateHz: Float = 0f,
+    /** The locked target's ID, if any. */
+    val targetId: Int? = null,
+    /** The target's position this frame; null if no target, not in view or torso not visible. */
+    val targetPosition: TargetPosition? = null,
 )
 
 /**
@@ -65,6 +72,27 @@ class PosePipeline(
     var gallerySettings: GallerySettings
         get() = gallery.settings
         set(value) { gallery.settings = value }
+
+    /** Camera model for an analysis frame size (sensor orientation); used for the target's heading. */
+    @Volatile var intrinsicsProvider: ((width: Int, height: Int) -> Intrinsics)? = null
+    private var cachedIntrinsics: Triple<Int, Int, Any>? = null
+    private var intrinsics: Intrinsics? = null
+
+    private class TargetLock(val id: Int, val ranger: TargetRanger)
+
+    @Volatile private var targetLock: TargetLock? = null
+
+    /**
+     * Makes person [id] the target. The person is at [distanceMeters] now, with a torso of
+     * [torsoPx] pixels; later distances are worked out from how their torso size changes.
+     */
+    fun lockTarget(id: Int, torsoPx: Float, distanceMeters: Float) {
+        targetLock = TargetLock(id, TargetRanger(torsoPx, distanceMeters))
+    }
+
+    fun clearTarget() {
+        targetLock = null
+    }
 
     @Volatile private var closed = false
     private var pose: NpuModel? = null
@@ -127,6 +155,17 @@ class PosePipeline(
             rm.output.copyOf()
         }
         val ids = gallery.assign(boxes, features)
+
+        // Target distance and heading.
+        val lock = targetLock
+        var targetPosition: TargetPosition? = null
+        val ti = if (lock == null) -1 else ids.indexOfFirst { it.id == lock.id }
+        val k = cameraModel(w, h)
+        if (lock != null && ti >= 0 && k != null && (rot == 0 || rot == 180)) {
+            // Landscape (rot 0) frames are already upright; for 180 the optical centre mirrors.
+            val cx = if (rot == 180) uw - k.cx else k.cx
+            targetPosition = lock.ranger.update(people[ti], k.fx.toFloat(), cx.toFloat())
+        }
         val t4 = System.nanoTime()
 
         if (windowStartNs == 0L) windowStartNs = t4
@@ -138,7 +177,19 @@ class PosePipeline(
         }
         _result.value = PoseFrameResult(
             people, ids, uw, uh, (t1 - t0) / 1e6f, (t2 - t1) / 1e6f, (t3 - t2) / 1e6f, (t4 - t3) / 1e6f, rateHz,
+            lock?.id, targetPosition,
         )
+    }
+
+    /** Camera model for frames of [w]×[h], resolved once per size/provider. */
+    private fun cameraModel(w: Int, h: Int): Intrinsics? {
+        val provider = intrinsicsProvider ?: return null
+        val key = Triple(w, h, provider as Any)
+        if (key != cachedIntrinsics) {
+            intrinsics = provider(w, h)
+            cachedIntrinsics = key
+        }
+        return intrinsics
     }
 
     private fun load(): Boolean {
