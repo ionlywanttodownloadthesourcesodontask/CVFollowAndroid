@@ -146,4 +146,17 @@ object ImagePrepNative {
         out: ByteBuffer, inputWidth: Int, inputHeight: Int,
         scale: Float, padX: Float, padY: Float, fill: Float,
     )
+
+    /** ImageNet mean and std (RGB), as used to train OSNet. */
+    val IMAGENET_MEAN_STD = floatArrayOf(0.485f, 0.456f, 0.406f, 0.229f, 0.224f, 0.225f)
+
+    /** Stretches the upright-frame box (x1, y1)-(x2, y2) to outputWidth × outputHeight, normalised. */
+    @JvmStatic
+    external fun yuvCropToRgb(
+        y: ByteBuffer, u: ByteBuffer, v: ByteBuffer,
+        width: Int, height: Int, yRowStride: Int, uvRowStride: Int, uvPixelStride: Int,
+        rotationDegrees: Int,
+        out: ByteBuffer, outputWidth: Int, outputHeight: Int,
+        x1: Float, y1: Float, x2: Float, y2: Float, meanStd: FloatArray,
+    )
 }

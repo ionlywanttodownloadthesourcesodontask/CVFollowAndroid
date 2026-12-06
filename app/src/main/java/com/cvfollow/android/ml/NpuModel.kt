@@ -10,23 +10,24 @@ import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
 
 /**
- * A YOLO-pose TFLite model running on the Qualcomm NPU (Hexagon HTP) through the QNN delegate,
- * in FP16. NPU only: if the delegate can't be created this throws instead of falling back to
- * the GPU or CPU. Not thread-safe; use from one thread.
+ * A TFLite model with one NHWC float image input and one float output, running on the Qualcomm
+ * NPU (Hexagon HTP) through the QNN delegate, in FP16. NPU only: if the delegate can't be
+ * created this throws instead of falling back to the GPU or CPU. Not thread-safe; use from one
+ * thread.
  */
-class NpuPoseModel(context: Context, val assetName: String) : AutoCloseable {
+class NpuModel(context: Context, val assetName: String) : AutoCloseable {
     private val delegate: QnnDelegate
     private val interpreter: Interpreter
 
     val inputWidth: Int
     val inputHeight: Int
-    /** Number of candidate boxes the model outputs. */
-    val anchors: Int
-    val channels: Int
+    /** Output tensor shape, e.g. [1, 56, 5040] for YOLO-pose or [1, 512] for OSNet. */
+    val outputShape: IntArray
 
-    /** Model input, NHWC RGB float32 in 0..1. Fill it, then call [run]. */
+    /** Model input, NHWC RGB float32. Fill it, then call [run]. */
     val input: ByteBuffer
     private val outputBuffer: ByteBuffer
+    /** Model output after [run], flattened. */
     val output: FloatArray
 
     /** e.g. "QNN 2.52.0 · HTP (NPU) · FP16". */
@@ -65,18 +66,17 @@ class NpuPoseModel(context: Context, val assetName: String) : AutoCloseable {
         val inShape = interpreter.getInputTensor(0).shape() // [1, H, W, 3]
         inputHeight = inShape[1]
         inputWidth = inShape[2]
-        val outShape = interpreter.getOutputTensor(0).shape() // [1, 56, N]
-        channels = outShape[1]
-        anchors = outShape[2]
+        outputShape = interpreter.getOutputTensor(0).shape()
+        val outCount = outputShape.fold(1) { a, b -> a * b }
         input = ByteBuffer.allocateDirect(4 * inputWidth * inputHeight * 3).order(ByteOrder.nativeOrder())
-        outputBuffer = ByteBuffer.allocateDirect(4 * channels * anchors).order(ByteOrder.nativeOrder())
-        output = FloatArray(channels * anchors)
+        outputBuffer = ByteBuffer.allocateDirect(4 * outCount).order(ByteOrder.nativeOrder())
+        output = FloatArray(outCount)
 
         val v = QnnDelegate.getVersion()
         backendLabel = "QNN ${v.joinToString(".")} · HTP (NPU) · FP16"
     }
 
-    /** Runs the model on [input]; results land in [output] (channels-first, [channels][anchors]). */
+    /** Runs the model on [input]; results land in [output]. */
     fun run() {
         input.rewind()
         outputBuffer.rewind()
