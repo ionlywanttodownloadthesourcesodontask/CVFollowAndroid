@@ -47,6 +47,17 @@ android {
     buildFeatures {
         compose = true
     }
+
+    packaging {
+        // The QNN delegate hands the NPU (DSP) a file path to its skeleton libraries, so native
+        // libraries must be extracted on install rather than loaded from inside the APK.
+        jniLibs { useLegacyPackaging = true }
+    }
+
+    androidResources {
+        // Keep models uncompressed so they can be memory-mapped straight from the APK.
+        noCompress += "tflite"
+    }
 }
 
 dependencies {
@@ -66,6 +77,11 @@ dependencies {
     implementation(libs.androidx.camera.view)
 
     implementation(libs.usb.serial)
+
+    // Pose model on the Qualcomm NPU: LiteRT interpreter + Qualcomm AI Engine Direct (QNN) delegate.
+    implementation(libs.litert)
+    implementation(libs.qnn.litert.delegate)
+    implementation(libs.qnn.runtime)
 
     testImplementation(libs.junit)
 }

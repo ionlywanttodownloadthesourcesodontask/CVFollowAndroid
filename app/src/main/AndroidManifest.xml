@@ -12,6 +12,9 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.CvFollow">
 
+        <!-- Vendor library the QNN delegate uses to talk to the Qualcomm NPU. -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

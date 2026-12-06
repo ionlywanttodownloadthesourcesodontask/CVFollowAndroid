@@ -11,3 +11,6 @@
 .cxx/
 *.apk
 *.aab
+
+# Exported ML models: regenerate with tools/export_pose_model.py (Ultralytics weights are AGPL-3.0)
+/app/src/main/assets/*.tflite

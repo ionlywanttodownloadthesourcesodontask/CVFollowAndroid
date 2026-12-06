@@ -8,6 +8,8 @@ composeBom = "2026.11.01"
 camerax = "1.7.0"
 usbSerial = "3.12.0"
 junit = "4.13.2"
+litert = "1.4.2"
+qnn = "2.52.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -25,6 +27,9 @@ androidx-camera-view = { group = "androidx.camera", name = "camera-view", versio
 
 usb-serial = { group = "com.github.mik3y", name = "usb-serial-for-android", version.ref = "usbSerial" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+litert = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "litert" }
+qnn-litert-delegate = { group = "com.qualcomm.qti", name = "qnn-litert-delegate", version.ref = "qnn" }
+qnn-runtime = { group = "com.qualcomm.qti", name = "qnn-runtime", version.ref = "qnn" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
