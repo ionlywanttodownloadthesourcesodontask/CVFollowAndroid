@@ -82,6 +82,9 @@ class PosePipeline(
 
     @Volatile private var targetLock: TargetLock? = null
 
+    /** Called on the analysis thread right after each frame's result is ready, e.g. to steer. */
+    @Volatile var onResult: ((PoseFrameResult) -> Unit)? = null
+
     /**
      * Makes person [id] the target. The person is at [distanceMeters] now, with a torso of
      * [torsoPx] pixels; later distances are worked out from how their torso size changes.
@@ -175,10 +178,12 @@ class PosePipeline(
             framesInWindow = 0
             windowStartNs = t4
         }
-        _result.value = PoseFrameResult(
+        val r = PoseFrameResult(
             people, ids, uw, uh, (t1 - t0) / 1e6f, (t2 - t1) / 1e6f, (t3 - t2) / 1e6f, (t4 - t3) / 1e6f, rateHz,
             lock?.id, targetPosition,
         )
+        _result.value = r
+        onResult?.invoke(r)
     }
 
     /** Camera model for frames of [w]×[h], resolved once per size/provider. */

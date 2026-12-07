@@ -71,66 +71,27 @@ fun PoseDetectionScreen(onBack: () -> Unit) {
 
 @Composable
 private fun ColumnScope.PoseDetectionContent() {
-    val context = LocalContext.current
     val host = rememberCameraHost()
     var scoreThreshold by remember { mutableFloatStateOf(0.5f) }
     var keypointThreshold by remember { mutableFloatStateOf(0.5f) }
     var matchThreshold by remember { mutableFloatStateOf(0.65f) }
     var showSkeleton by remember { mutableStateOf(true) }
-    var targetId by remember { mutableStateOf<Int?>(null) }
-    var selecting by remember { mutableStateOf(false) }
-    var selectMessage by remember { mutableStateOf<String?>(null) }
-    /** How far the person stands from the camera when they are selected; calibrates distance. */
-    var calibrationDistance by remember { mutableFloatStateOf(1.5f) }
-    var calibrationInfo by remember { mutableStateOf<String?>(null) }
+    val target = remember { PersonTargetState() }
 
-    val pipeline = remember { PosePipeline(context.applicationContext, POSE_MODEL_ASSET, REID_MODEL_ASSET) }
-    val calibrationStore = remember { CalibrationStore(context) }
-    LaunchedEffect(host.config, host.camera, host.openCameraId) {
-        val config = host.config
-        val camera = host.camera
-        val id = host.openCameraId
-        pipeline.intrinsicsProvider = { w, h ->
-            IntrinsicsResolver.resolve(calibrationStore, id, config, camera, w, h).intrinsics
-        }
-    }
-    DisposableEffect(host.session) {
-        host.session.frameListener = { image -> pipeline.process(image) }
-        onDispose {
-            host.session.frameListener = null
-            pipeline.close()
-        }
-    }
+    val pipeline = rememberPosePipeline(host)
     pipeline.scoreThreshold = scoreThreshold
     pipeline.gallerySettings = pipeline.gallerySettings.copy(matchThreshold = matchThreshold)
 
     val status by pipeline.status.collectAsStateWithLifecycle()
     val result by pipeline.result.collectAsStateWithLifecycle()
-    val targetIndex = result.ids.indexOfFirst { it.id != null && it.id == targetId }
 
     Row(Modifier.weight(1f).fillMaxWidth()) {
         Box(Modifier.fillMaxHeight().weight(0.62f).background(Color.Black)) {
             AndroidView(factory = { host.previewView }, modifier = Modifier.fillMaxSize())
             PoseOverlay(
-                result, targetId, keypointThreshold, showSkeleton, selecting,
+                result, target.targetId, keypointThreshold, showSkeleton, target.selecting,
                 mirror = host.camera?.facing == "front",
-                onTapPerson = { tapped, index ->
-                    val id = tapped.ids.getOrNull(index)?.id
-                    val torso = tapped.people.getOrNull(index)?.let { Torso.lengthPx(it) }
-                    when {
-                        id == null -> selectMessage = "That person has no ID yet: wait a moment and tap again."
-                        torso == null -> selectMessage =
-                            "Can't see that person's shoulders and hips, so distance can't be calibrated. " +
-                                "Step back or tilt the camera, then tap again."
-                        else -> {
-                            pipeline.lockTarget(id, torso, calibrationDistance)
-                            targetId = id
-                            selecting = false
-                            selectMessage = null
-                            calibrationInfo = "Calibrated: torso %.0f px at %.2f m".format(torso, calibrationDistance)
-                        }
-                    }
-                },
+                onTapPerson = { tapped, index -> target.onTap(pipeline, tapped, index) },
                 modifier = Modifier.matchParentSize(),
             )
             Column(
@@ -141,21 +102,9 @@ private fun ColumnScope.PoseDetectionContent() {
                     .padding(6.dp),
             ) {
                 val white = MaterialTheme.typography.bodySmall.copy(color = Color.White)
-                when (val s = status) {
-                    ModelStatus.NotLoaded, ModelStatus.Loading ->
-                        Text("Loading models on the NPU… (first start compiles them, can take a few seconds)", style = white)
-                    is ModelStatus.Failed -> Text("NPU error: ${s.message}", style = white.copy(color = Color(0xFFFF6B6B)))
-                    is ModelStatus.Ready -> {
-                        Text(
-                            "%.1f Hz · prep %.1f · pose %.1f · decode %.1f · re-ID %.1f ms".format(
-                                result.rateHz, result.prepMs, result.inferMs, result.decodeMs, result.reidMs,
-                            ),
-                            style = white,
-                        )
-                        Text("${result.people.size} person(s)", style = white)
-                    }
-                }
-                if (selecting) {
+                PoseModelStatusText(status, result, white)
+                if (status is ModelStatus.Ready) Text("${result.people.size} person(s)", style = white)
+                if (target.selecting) {
                     Text(
                         "Tap a person to make them the target",
                         style = MaterialTheme.typography.titleSmall.copy(color = TARGET_COLOR),
@@ -171,67 +120,15 @@ private fun ColumnScope.PoseDetectionContent() {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            SettingHeader("Target")
-            Text(
-                when {
-                    targetId == null -> "No target selected"
-                    targetIndex >= 0 -> "Target: ID $targetId · in view (match %.2f)".format(result.ids[targetIndex].similarity)
-                    else -> "Target: ID $targetId · not in view"
-                },
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            val pos = result.targetPosition
-            if (pos != null) {
-                Text(
-                    "%.2f m · heading %.1f° %s".format(pos.distance, abs(pos.headingDeg), if (pos.headingDeg >= 0) "right" else "left"),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                InfoLine(
-                    "Position: %.2f m forward, %.2f m %s · torso %.0f px".format(
-                        pos.forward, abs(pos.lateral), if (pos.lateral >= 0) "right" else "left", pos.torsoPx,
-                    ),
-                )
-            } else if (targetIndex >= 0) {
-                InfoLine("Distance: shoulders/hips not visible")
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (selecting) {
-                    TextButton(onClick = { selecting = false; selectMessage = null }) { Text("Cancel") }
-                } else {
-                    Button(onClick = { selecting = true }, enabled = status is ModelStatus.Ready) { Text("Select target") }
-                }
-                OutlinedButton(
-                    onClick = {
-                        targetId = null
-                        pipeline.clearTarget()
-                        calibrationInfo = null
-                    },
-                    enabled = targetId != null,
-                ) { Text("Clear") }
-            }
-            selectMessage?.let { InfoLine(it) }
-            SettingSlider(
-                "Distance when selecting", "%.2f m".format(calibrationDistance), calibrationDistance, 0.5f..4f,
-                { calibrationDistance = (it * 20).roundToInt() / 20f },
-            )
-            InfoLine(
-                "Stand this far from the camera, facing it or with your back to it, when you're selected. " +
-                    "Distance afterwards comes from how big your torso (shoulder to hip) looks compared with then.",
-            )
-            calibrationInfo?.let { InfoLine(it) }
+            PersonTargetPanel(target, pipeline, result, modelReady = status is ModelStatus.Ready)
 
             SettingHeader("People")
             result.people.forEachIndexed { i, p ->
-                InfoLine("${idLabel(result.ids.getOrNull(i), targetId)} · score %.2f · %d px tall".format(p.score, (p.y2 - p.y1).roundToInt()))
+                InfoLine("${idLabel(result.ids.getOrNull(i), target.targetId)} · score %.2f · %d px tall".format(p.score, (p.y2 - p.y1).roundToInt()))
             }
             if (result.people.isEmpty()) InfoLine("None detected.")
             InfoLine("Known IDs this session: ${pipeline.gallery.knownIds.size}")
-            OutlinedButton(onClick = {
-                pipeline.gallery.reset()
-                pipeline.clearTarget()
-                targetId = null
-                calibrationInfo = null
-            }) { Text("Reset IDs") }
+            OutlinedButton(onClick = { target.resetIds(pipeline) }) { Text("Reset IDs") }
 
             SettingHeader("Matching")
             SettingSlider(
@@ -270,7 +167,7 @@ private fun ColumnScope.PoseDetectionContent() {
     }
 }
 
-private val TARGET_COLOR = Color(0xFFFFD600)
+internal val TARGET_COLOR = Color(0xFFFFD600)
 private val UNKNOWN_COLOR = Color(0xFFBDBDBD)
 private val ID_COLORS = listOf(
     Color(0xFF00E676), Color(0xFF40C4FF), Color(0xFFFF4081), Color(0xFFB388FF), Color(0xFFFF9100), Color(0xFF64FFDA),
@@ -291,7 +188,7 @@ private fun idLabel(pid: PersonId?, targetId: Int?): String = when {
  * While [selecting], tapping a person reports the frame tapped on and their index in its people.
  */
 @Composable
-private fun PoseOverlay(
+internal fun PoseOverlay(
     result: PoseFrameResult,
     targetId: Int?,
     keypointThreshold: Float,

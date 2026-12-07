@@ -17,6 +17,7 @@ import com.cvfollow.android.ui.CameraReportScreen
 import com.cvfollow.android.ui.CameraSetupScreen
 import com.cvfollow.android.ui.FollowModeScreen
 import com.cvfollow.android.ui.HomeScreen
+import com.cvfollow.android.ui.PersonFollowScreen
 import com.cvfollow.android.ui.PoseDetectionScreen
 import com.cvfollow.android.ui.RobotControlScreen
 import com.cvfollow.android.ui.CvFollowTheme
@@ -44,6 +45,7 @@ enum class Screen(val title: String, val description: String, val ready: Boolean
     RobotControl("Robot Control", "Connect over USB serial and drive manually", true),
     FollowMode("Follow Mode", "Follow a tag at a set distance", true),
     PoseDetection("Pose Detection (test)", "YOLO pose model on the NPU: people and skeletons over the camera", true),
+    PersonFollow("Person Follow Mode", "Follow a selected person at a set distance (no tag needed)", true),
 }
 
 @Composable
@@ -59,6 +61,7 @@ private fun App() {
         Screen.RobotControl -> RobotControlScreen(onBack = goHome)
         Screen.FollowMode -> FollowModeScreen(onBack = goHome)
         Screen.PoseDetection -> PoseDetectionScreen(onBack = goHome)
+        Screen.PersonFollow -> PersonFollowScreen(onBack = goHome)
         // Screens that aren't built yet can't be opened from the menu.
         else -> HomeScreen(onOpen = { screen = it })
     }

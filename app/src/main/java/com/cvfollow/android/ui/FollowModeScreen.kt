@@ -49,11 +49,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-class FollowSettingsStore(context: Context) {
-    private val prefs = context.getSharedPreferences("follow_settings", Context.MODE_PRIVATE)
+/** Follow tuning saved under [prefsName]; tag and person following each keep their own. */
+class FollowSettingsStore(
+    context: Context,
+    prefsName: String = "follow_settings",
+    private val defaults: FollowSettings = FollowSettings(),
+) {
+    private val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
     fun load(): FollowSettings {
-        val d = FollowSettings()
+        val d = defaults
         return FollowSettings(
             targetDistance = prefs.getFloat("target_distance", d.targetDistance),
             distanceTolerance = prefs.getFloat("distance_tolerance", d.distanceTolerance),
@@ -87,7 +92,7 @@ class FollowSettingsStore(context: Context) {
 }
 
 /** Values the camera thread reads every frame; written from the UI. */
-private class FollowRuntime {
+internal class FollowRuntime {
     @Volatile var following = false
     @Volatile var drive: DriveController? = null
     @Volatile var turnSign = 1f
@@ -97,7 +102,7 @@ private class FollowRuntime {
  * If no camera frame produces a command for this long, the drive loop sends stop frames
  * (e.g. if the phone stalls).
  */
-private const val CAMERA_STALL_TIMEOUT_MS = 500L
+internal const val CAMERA_STALL_TIMEOUT_MS = 500L
 
 @Composable
 fun FollowModeScreen(onBack: () -> Unit) {
@@ -199,7 +204,7 @@ private fun ColumnScope.FollowModeContent() {
         Box(Modifier.fillMaxHeight().weight(0.58f).background(Color.Black)) {
             AndroidView(factory = { host.previewView }, modifier = Modifier.fillMaxSize())
             TagOverlay(result, mirror = host.camera?.facing == "front", modifier = Modifier.matchParentSize())
-            FollowStatusOverlay(following, conn.connected, out, stats.v, stats.w, result.rateHz, Modifier.align(Alignment.TopStart))
+            FollowStatusOverlay("Tag", following, conn.connected, out, stats.v, stats.w, result.rateHz, Modifier.align(Alignment.TopStart))
         }
 
         // --- Right: start/stop, connection, settings ---
@@ -211,25 +216,16 @@ private fun ColumnScope.FollowModeContent() {
                 .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(8.dp))
-            if (following) {
-                StopButton(enabled = true, label = "STOP FOLLOWING") { stopFollowing() }
-            } else {
-                Button(
-                    onClick = { startFollowing() },
-                    enabled = conn.connected,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32), contentColor = Color.White),
-                    modifier = Modifier.fillMaxWidth(0.8f).height(56.dp),
-                ) { Text("START FOLLOWING", style = MaterialTheme.typography.titleMedium) }
-            }
-            Text(
-                when {
+            FollowStartStop(
+                following = following,
+                canStart = conn.connected,
+                hint = when {
                     !conn.connected -> "Connect to the robot below first."
                     following -> "Following. Tap STOP or leave the app to stop."
                     else -> "Connected. The overlay shows what it would send."
                 },
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(vertical = 4.dp),
+                onStart = ::startFollowing,
+                onStop = ::stopFollowing,
             )
 
             Column(Modifier.fillMaxWidth()) {
@@ -239,67 +235,13 @@ private fun ColumnScope.FollowModeContent() {
                     robotStore.save(it)
                 }
 
-                SettingHeader("Following")
-                SettingSlider(
-                    "Follow distance", "%.2f m".format(settings.targetDistance), settings.targetDistance, 0.3f..3.0f,
-                    { update(settings.copy(targetDistance = (it * 20).roundToInt() / 20f)) },
-                )
-                SettingSlider(
-                    "Max speed", "%.2f m/s".format(settings.maxSpeed), settings.maxSpeed, 0.05f..2.0f,
-                    { update(settings.copy(maxSpeed = (it * 20).roundToInt() / 20f)) },
-                )
-                SettingSlider(
-                    "Max turn rate",
-                    "%.2f rad/s (%.0f°/s)".format(settings.maxTurn, Math.toDegrees(settings.maxTurn.toDouble())),
-                    settings.maxTurn, 0.1f..6.0f,
-                    { update(settings.copy(maxTurn = (it * 20).roundToInt() / 20f)) },
-                )
-                SettingSwitch(
-                    "Back up when too close", settings.allowReverse, { update(settings.copy(allowReverse = it)) },
-                )
-                SettingPicker(
-                    "Tag to follow",
-                    if (settings.tagId < 0) "Nearest tag (any ID)" else "ID ${settings.tagId} only",
-                    listOf("Nearest tag (any ID)" to { update(settings.copy(tagId = -1)) }) +
-                        (0..9).map { id -> "ID $id only" to { update(settings.copy(tagId = id)) } },
-                )
-
-                SettingHeader("Tuning")
-                SettingSlider(
-                    "Distance tolerance", "±%.2f m".format(settings.distanceTolerance), settings.distanceTolerance, 0f..0.3f,
-                    { update(settings.copy(distanceTolerance = (it * 100).roundToInt() / 100f)) },
-                )
-                SettingSlider(
-                    "Distance gain", "%.2f (m/s per m)".format(settings.distanceGain), settings.distanceGain, 0.1f..3.0f,
-                    { update(settings.copy(distanceGain = (it * 20).roundToInt() / 20f)) },
-                )
-                SettingSlider(
-                    "Turn gain", "%.2f (rad/s per rad)".format(settings.turnGain), settings.turnGain, 0.2f..5.0f,
-                    { update(settings.copy(turnGain = (it * 10).roundToInt() / 10f)) },
-                )
-                SettingSlider(
-                    "Centre deadband", "±%.1f°".format(settings.angleDeadbandDeg), settings.angleDeadbandDeg, 0f..10f,
-                    { update(settings.copy(angleDeadbandDeg = (it * 2).roundToInt() / 2f)) },
-                )
-                SettingSlider(
-                    "Acceleration", "%.2f m/s²".format(settings.maxAccel), settings.maxAccel, 0.1f..3.0f,
-                    { update(settings.copy(maxAccel = (it * 20).roundToInt() / 20f)) },
-                )
-                SettingSlider(
-                    "Turn acceleration", "%.1f rad/s²".format(settings.maxTurnAccel), settings.maxTurnAccel, 0.5f..10f,
-                    { update(settings.copy(maxTurnAccel = (it * 2).roundToInt() / 2f)) },
-                )
-                SettingSlider(
-                    "Stop after losing tag", "%d ms".format(settings.lostTimeoutMs), settings.lostTimeoutMs.toFloat(), 100f..2000f,
-                    { update(settings.copy(lostTimeoutMs = ((it / 50).roundToInt() * 50))) },
-                )
-                InfoLine(
-                    "Gains: speed = distance gain × (distance error − tolerance); turn rate = turn gain × angle. " +
-                        "Raise a gain if the robot reacts too slowly, lower it if it overshoots or wobbles. " +
-                        "Beyond ${FollowController.ALIGN_ANGLE_DEG.roundToInt()}° off-centre it turns without driving.",
-                )
-                OutlinedButton(onClick = { update(FollowSettings()) }, modifier = Modifier.padding(top = 8.dp)) {
-                    Text("Reset following settings to defaults")
+                FollowTuningPanel(settings, ::update, lostLabel = "Stop after losing tag") {
+                    SettingPicker(
+                        "Tag to follow",
+                        if (settings.tagId < 0) "Nearest tag (any ID)" else "ID ${settings.tagId} only",
+                        listOf("Nearest tag (any ID)" to { update(settings.copy(tagId = -1)) }) +
+                            (0..9).map { id -> "ID $id only" to { update(settings.copy(tagId = id)) } },
+                    )
                 }
 
                 SettingHeader("Tag")
@@ -314,8 +256,98 @@ private fun ColumnScope.FollowModeContent() {
     }
 }
 
+/** Big START FOLLOWING / STOP FOLLOWING button with a one-line hint under it. */
 @Composable
-private fun FollowStatusOverlay(
+internal fun FollowStartStop(following: Boolean, canStart: Boolean, hint: String, onStart: () -> Unit, onStop: () -> Unit) {
+    Spacer(Modifier.height(8.dp))
+    if (following) {
+        StopButton(enabled = true, label = "STOP FOLLOWING", onClick = onStop)
+    } else {
+        Button(
+            onClick = onStart,
+            enabled = canStart,
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32), contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth(0.8f).height(56.dp),
+        ) { Text("START FOLLOWING", style = MaterialTheme.typography.titleMedium) }
+    }
+    Text(hint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
+}
+
+/**
+ * "Following" and "Tuning" settings shared by tag and person following. [extraFollowing] adds
+ * rows at the end of the Following section (e.g. which tag to follow).
+ */
+@Composable
+internal fun FollowTuningPanel(
+    settings: FollowSettings,
+    update: (FollowSettings) -> Unit,
+    lostLabel: String,
+    defaults: FollowSettings = FollowSettings(),
+    extraFollowing: @Composable () -> Unit = {},
+) {
+    SettingHeader("Following")
+    SettingSlider(
+        "Follow distance", "%.2f m".format(settings.targetDistance), settings.targetDistance, 0.3f..4.0f,
+        { update(settings.copy(targetDistance = (it * 20).roundToInt() / 20f)) },
+    )
+    SettingSlider(
+        "Max speed", "%.2f m/s".format(settings.maxSpeed), settings.maxSpeed, 0.05f..2.0f,
+        { update(settings.copy(maxSpeed = (it * 20).roundToInt() / 20f)) },
+    )
+    SettingSlider(
+        "Max turn rate",
+        "%.2f rad/s (%.0f°/s)".format(settings.maxTurn, Math.toDegrees(settings.maxTurn.toDouble())),
+        settings.maxTurn, 0.1f..6.0f,
+        { update(settings.copy(maxTurn = (it * 20).roundToInt() / 20f)) },
+    )
+    SettingSwitch(
+        "Back up when too close", settings.allowReverse, { update(settings.copy(allowReverse = it)) },
+    )
+    extraFollowing()
+
+    SettingHeader("Tuning")
+    SettingSlider(
+        "Distance tolerance", "±%.2f m".format(settings.distanceTolerance), settings.distanceTolerance, 0f..0.3f,
+        { update(settings.copy(distanceTolerance = (it * 100).roundToInt() / 100f)) },
+    )
+    SettingSlider(
+        "Distance gain", "%.2f (m/s per m)".format(settings.distanceGain), settings.distanceGain, 0.1f..3.0f,
+        { update(settings.copy(distanceGain = (it * 20).roundToInt() / 20f)) },
+    )
+    SettingSlider(
+        "Turn gain", "%.2f (rad/s per rad)".format(settings.turnGain), settings.turnGain, 0.2f..5.0f,
+        { update(settings.copy(turnGain = (it * 10).roundToInt() / 10f)) },
+    )
+    SettingSlider(
+        "Centre deadband", "±%.1f°".format(settings.angleDeadbandDeg), settings.angleDeadbandDeg, 0f..10f,
+        { update(settings.copy(angleDeadbandDeg = (it * 2).roundToInt() / 2f)) },
+    )
+    SettingSlider(
+        "Acceleration", "%.2f m/s²".format(settings.maxAccel), settings.maxAccel, 0.1f..3.0f,
+        { update(settings.copy(maxAccel = (it * 20).roundToInt() / 20f)) },
+    )
+    SettingSlider(
+        "Turn acceleration", "%.1f rad/s²".format(settings.maxTurnAccel), settings.maxTurnAccel, 0.5f..10f,
+        { update(settings.copy(maxTurnAccel = (it * 2).roundToInt() / 2f)) },
+    )
+    SettingSlider(
+        lostLabel, "%d ms".format(settings.lostTimeoutMs), settings.lostTimeoutMs.toFloat(), 100f..2000f,
+        { update(settings.copy(lostTimeoutMs = ((it / 50).roundToInt() * 50))) },
+    )
+    InfoLine(
+        "Gains: speed = distance gain × (distance error − tolerance); turn rate = turn gain × angle. " +
+            "Raise a gain if the robot reacts too slowly, lower it if it overshoots or wobbles. " +
+            "Beyond ${FollowController.ALIGN_ANGLE_DEG.roundToInt()}° off-centre it turns without driving.",
+    )
+    OutlinedButton(onClick = { update(defaults) }, modifier = Modifier.padding(top = 8.dp)) {
+        Text("Reset following settings to defaults")
+    }
+}
+
+/** Follow state, target, wanted and sent command, over the camera view. [targetName] e.g. "Tag", "Person". */
+@Composable
+internal fun FollowStatusOverlay(
+    targetName: String,
     following: Boolean,
     connected: Boolean,
     out: FollowOutput,
@@ -346,7 +378,7 @@ private fun FollowStatusOverlay(
         out.target?.let { t ->
             val err = out.distanceError ?: 0f
             Text(
-                "Tag ${t.id}: %.2f m (%s%.2f) · %.0f° %s".format(
+                "$targetName ${t.id}: %.2f m (%s%.2f) · %.0f° %s".format(
                     t.distance, if (err >= 0) "+" else "−", abs(err), abs(t.bearingDeg),
                     if (t.bearingDeg >= 0) "right" else "left",
                 ),
