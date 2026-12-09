@@ -1,7 +1,5 @@
 package com.cvfollow.android.calibration
 
-import android.content.Context
-import androidx.core.content.edit
 import com.cvfollow.android.camera.CameraConfig
 import com.cvfollow.android.camera.CameraEntry
 import com.cvfollow.android.vision.Intrinsics
@@ -11,7 +9,6 @@ import kotlin.math.tan
 
 /** Where the camera values used for distance came from, best first. */
 enum class IntrinsicsSource(val label: String) {
-    CALIBRATED("your calibration"),
     FACTORY("phone's factory calibration"),
     FACTORY_NOMINAL("phone's nominal values (not a real calibration)"),
     ESTIMATED("estimated from lens specs"),
@@ -25,67 +22,18 @@ data class ResolvedIntrinsics(
     val height: Int,
 )
 
-/** A calibration measured with the checkerboard, for one camera/lens/resolution/zoom. */
-data class SavedCalibration(
-    val width: Int,
-    val height: Int,
-    val intrinsics: Intrinsics,
-    /** Average reprojection error in pixels; under ~0.5 is good. */
-    val rmsError: Double,
-    val timestampMs: Long,
-)
-
-/** Saves checkerboard calibrations in SharedPreferences, keyed by [key]. */
-class CalibrationStore(context: Context) {
-    private val prefs = context.getSharedPreferences("calibrations", Context.MODE_PRIVATE)
-
-    /** Calibration only holds for this exact camera, lens, frame size and zoom. */
-    fun key(cameraId: String, config: CameraConfig, width: Int, height: Int): String =
-        "$cameraId|${config.physicalCameraId ?: "auto"}|${width}x$height|z${"%.2f".format(config.zoomRatio)}"
-
-    fun load(key: String): SavedCalibration? {
-        val v = prefs.getString(key, null)?.split(',')?.map { it.toDouble() } ?: return null
-        if (v.size < 13) return null
-        return SavedCalibration(
-            width = v[0].toInt(),
-            height = v[1].toInt(),
-            intrinsics = Intrinsics(v[2], v[3], v[4], v[5], doubleArrayOf(v[6], v[7], v[8], v[9], v[10])),
-            rmsError = v[11],
-            timestampMs = v[12].toLong(),
-        )
-    }
-
-    fun save(key: String, c: SavedCalibration) = prefs.edit {
-        val k = c.intrinsics
-        val values = listOf(
-            c.width.toDouble(), c.height.toDouble(), k.fx, k.fy, k.cx, k.cy,
-        ) + k.distortion.toList() + listOf(c.rmsError, c.timestampMs.toDouble())
-        putString(key, values.joinToString(","))
-    }
-
-    fun delete(key: String) = prefs.edit { remove(key) }
-}
-
 object IntrinsicsResolver {
 
     /**
-     * Best available camera model for frames of [width]×[height] from the camera [cameraId],
-     * configured as [config]. [camera] is that camera's inventory entry (null if unknown).
+     * Best available camera model for frames of [width]×[height] from a camera configured as
+     * [config]. [camera] is that camera's inventory entry (null if unknown).
      */
     fun resolve(
-        store: CalibrationStore,
-        cameraId: String?,
         config: CameraConfig,
         camera: CameraEntry?,
         width: Int,
         height: Int,
     ): ResolvedIntrinsics {
-        if (cameraId != null) {
-            store.load(store.key(cameraId, config, width, height))?.let {
-                return ResolvedIntrinsics(it.intrinsics, IntrinsicsSource.CALIBRATED, width, height)
-            }
-        }
-
         val lens = camera?.lensFor(config.physicalCameraId)
         val active = lens?.activeArraySize
         if (lens != null && active != null) {

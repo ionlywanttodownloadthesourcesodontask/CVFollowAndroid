@@ -6,7 +6,7 @@ import kotlin.math.sqrt
 
 data class GallerySettings(
     /** Appearance similarity (cosine, -1..1) needed to say "this is person N". */
-    val matchThreshold: Float = 0.65f,
+    val matchThreshold: Float = 0.50f,
     /** Added to an ID's score for the box that overlaps where that ID was last frame. */
     val continuityBonus: Float = 0.10f,
     val continuityIou: Float = 0.3f,

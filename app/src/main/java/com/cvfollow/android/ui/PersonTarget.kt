@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import com.cvfollow.android.calibration.CalibrationStore
 import com.cvfollow.android.calibration.IntrinsicsResolver
 import com.cvfollow.android.ml.ModelStatus
 import com.cvfollow.android.ml.PoseFrameResult
@@ -38,13 +37,11 @@ import kotlin.math.roundToInt
 fun rememberPosePipeline(host: CameraHost): PosePipeline {
     val context = LocalContext.current
     val pipeline = remember { PosePipeline(context.applicationContext, POSE_MODEL_ASSET, REID_MODEL_ASSET) }
-    val calibrationStore = remember { CalibrationStore(context) }
     LaunchedEffect(host.config, host.camera, host.openCameraId) {
         val config = host.config
         val camera = host.camera
-        val id = host.openCameraId
         pipeline.intrinsicsProvider = { w, h ->
-            IntrinsicsResolver.resolve(calibrationStore, id, config, camera, w, h).intrinsics
+            IntrinsicsResolver.resolve(config, camera, w, h).intrinsics
         }
     }
     DisposableEffect(host.session) {

@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.cvfollow.android.calibration.CalibrationStore
 import com.cvfollow.android.calibration.IntrinsicsResolver
 import com.cvfollow.android.control.FollowController
 import com.cvfollow.android.control.FollowOutput
@@ -118,7 +117,6 @@ private fun ColumnScope.FollowModeContent() {
     val followStore = remember { FollowSettingsStore(context) }
     var settings by remember { mutableStateOf(followStore.load()) }
     val tagSettings = remember { TagSettingsStore(context).load() }
-    val calibrationStore = remember { CalibrationStore(context) }
 
     val conn = rememberRobotConnection(robotSettings.baud, commandTimeoutMs = CAMERA_STALL_TIMEOUT_MS)
     val stats by conn.collectStats()
@@ -190,9 +188,8 @@ private fun ColumnScope.FollowModeContent() {
     LaunchedEffect(host.config, host.camera, host.openCameraId) {
         val config = host.config
         val camera = host.camera
-        val id = host.openCameraId
         pipeline.intrinsicsProvider = { w, h ->
-            IntrinsicsResolver.resolve(calibrationStore, id, config, camera, w, h).intrinsics
+            IntrinsicsResolver.resolve(config, camera, w, h).intrinsics
         }
     }
 
@@ -291,7 +288,7 @@ internal fun FollowTuningPanel(
         { update(settings.copy(targetDistance = (it * 20).roundToInt() / 20f)) },
     )
     SettingSlider(
-        "Max speed", "%.2f m/s".format(settings.maxSpeed), settings.maxSpeed, 0.05f..2.0f,
+        "Max speed", "%.2f m/s".format(settings.maxSpeed), settings.maxSpeed, 0.05f..5.0f,
         { update(settings.copy(maxSpeed = (it * 20).roundToInt() / 20f)) },
     )
     SettingSlider(
@@ -311,7 +308,7 @@ internal fun FollowTuningPanel(
         { update(settings.copy(distanceTolerance = (it * 100).roundToInt() / 100f)) },
     )
     SettingSlider(
-        "Distance gain", "%.2f (m/s per m)".format(settings.distanceGain), settings.distanceGain, 0.1f..3.0f,
+        "Distance gain", "%.2f (m/s per m)".format(settings.distanceGain), settings.distanceGain, 0.1f..5.0f,
         { update(settings.copy(distanceGain = (it * 20).roundToInt() / 20f)) },
     )
     SettingSlider(

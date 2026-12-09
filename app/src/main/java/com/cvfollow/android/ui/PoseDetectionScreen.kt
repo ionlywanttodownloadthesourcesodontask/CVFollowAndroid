@@ -46,13 +46,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
-import com.cvfollow.android.calibration.CalibrationStore
 import com.cvfollow.android.calibration.IntrinsicsResolver
 import com.cvfollow.android.ml.ModelStatus
 import com.cvfollow.android.vision.Torso
 import com.cvfollow.android.ml.PoseFrameResult
 import com.cvfollow.android.ml.PosePipeline
 import com.cvfollow.android.vision.Coco
+import com.cvfollow.android.vision.GallerySettings
 import com.cvfollow.android.vision.PersonId
 import kotlin.math.abs
 import kotlin.math.min
@@ -74,7 +74,7 @@ private fun ColumnScope.PoseDetectionContent() {
     val host = rememberCameraHost()
     var scoreThreshold by remember { mutableFloatStateOf(0.5f) }
     var keypointThreshold by remember { mutableFloatStateOf(0.5f) }
-    var matchThreshold by remember { mutableFloatStateOf(0.65f) }
+    var matchThreshold by remember { mutableFloatStateOf(GallerySettings().matchThreshold) }
     var showSkeleton by remember { mutableStateOf(true) }
     val target = remember { PersonTargetState() }
 
@@ -136,8 +136,9 @@ private fun ColumnScope.PoseDetectionContent() {
                 { matchThreshold = (it * 100).roundToInt() / 100f },
             )
             InfoLine(
-                "Appearance similarity needed to keep an ID. Different people usually score about 0.5, the same " +
-                    "person 0.7–0.9. Raise it if two people share an ID; lower it if one person keeps getting new IDs.",
+                "Appearance similarity needed to keep an ID (default 0.5, found to work best in testing; " +
+                    "Person Follow Mode uses the default). Raise it if two people share an ID; lower it if one " +
+                    "person keeps getting new IDs.",
             )
 
             SettingHeader("Display")

@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.cvfollow.android.calibration.CalibrationStore
 import com.cvfollow.android.calibration.IntrinsicsResolver
 import com.cvfollow.android.vision.DetectorSettings
 import com.cvfollow.android.vision.TagFamily
@@ -89,7 +88,6 @@ private fun ColumnScope.TagDetectionContent() {
     val context = LocalContext.current
     val host = rememberCameraHost()
     val tagStore = remember { TagSettingsStore(context) }
-    val calibrationStore = remember { CalibrationStore(context) }
     var settings by remember { mutableStateOf(tagStore.load()) }
 
     val pipeline = remember { TagPipeline() }
@@ -114,9 +112,8 @@ private fun ColumnScope.TagDetectionContent() {
     LaunchedEffect(host.config, host.camera, host.openCameraId) {
         val config = host.config
         val camera = host.camera
-        val id = host.openCameraId
         pipeline.intrinsicsProvider = { w, h ->
-            IntrinsicsResolver.resolve(calibrationStore, id, config, camera, w, h).intrinsics
+            IntrinsicsResolver.resolve(config, camera, w, h).intrinsics
         }
     }
 
@@ -125,9 +122,7 @@ private fun ColumnScope.TagDetectionContent() {
         if (result.frameWidth == 0) {
             null
         } else {
-            IntrinsicsResolver.resolve(
-                calibrationStore, host.openCameraId, host.config, host.camera, result.frameWidth, result.frameHeight,
-            )
+            IntrinsicsResolver.resolve(host.config, host.camera, result.frameWidth, result.frameHeight)
         }
     }
 

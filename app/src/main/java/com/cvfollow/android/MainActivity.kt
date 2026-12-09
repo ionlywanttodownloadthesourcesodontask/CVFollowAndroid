@@ -40,7 +40,6 @@ enum class Screen(val title: String, val description: String, val ready: Boolean
     Home("CV Follow Android", "", true),
     CameraSetup("Camera Setup", "Choose the camera and lens; set zoom, focus and exposure", true),
     CameraReport("Camera Report", "List every camera the phone exposes, to share for troubleshooting", true),
-    Calibration("Camera Calibration", "Check or measure the camera values used for distance", false),
     TagDetection("Tag Detection", "Live AprilTag detection with distance and angle", true),
     RobotControl("Robot Control", "Connect over USB serial and drive manually", true),
     FollowMode("Follow Mode", "Follow a tag at a set distance", true),
