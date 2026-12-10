@@ -88,12 +88,20 @@ class FollowController(@Volatile var settings: FollowSettings = FollowSettings()
 
     /** Forget everything and output zero; call when following starts or stops. */
     @Synchronized
-    fun reset() {
+    fun reset() = startFrom(0f, 0f)
+
+    /**
+     * Forget the target but carry on from the robot's current command, so taking over from another
+     * controller ramps smoothly instead of jumping. The turn rate is kept within this controller's
+     * own limit straight away.
+     */
+    @Synchronized
+    fun startFrom(currentV: Float, currentW: Float) {
         lastTarget = null
         lastSeenNs = null
         lastUpdateNs = null
-        v = 0f
-        w = 0f
+        v = currentV
+        w = currentW.coerceIn(-settings.maxTurn, settings.maxTurn)
     }
 
     @Synchronized

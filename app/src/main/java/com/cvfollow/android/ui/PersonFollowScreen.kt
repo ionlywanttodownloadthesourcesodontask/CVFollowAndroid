@@ -39,7 +39,7 @@ import com.cvfollow.android.ml.ModelStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Person-following defaults: people stand farther away and walk faster than a held tag moves. */
-private val PERSON_FOLLOW_DEFAULTS = FollowSettings(targetDistance = 1.5f, maxSpeed = 0.25f, lostTimeoutMs = 600)
+internal val PERSON_FOLLOW_DEFAULTS = FollowSettings(targetDistance = 1.5f, maxSpeed = 0.25f, lostTimeoutMs = 600)
 
 @Composable
 fun PersonFollowScreen(onBack: () -> Unit) {

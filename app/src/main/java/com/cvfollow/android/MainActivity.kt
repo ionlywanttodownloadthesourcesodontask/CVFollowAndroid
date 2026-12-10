@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import com.cvfollow.android.ui.AudioFollowScreen
 import com.cvfollow.android.ui.CameraReportScreen
 import com.cvfollow.android.ui.CameraSetupScreen
+import com.cvfollow.android.ui.DemoScreen
 import com.cvfollow.android.ui.FollowModeScreen
 import com.cvfollow.android.ui.HomeScreen
 import com.cvfollow.android.ui.PersonFollowScreen
@@ -47,6 +48,7 @@ enum class Screen(val title: String, val description: String, val ready: Boolean
     PoseDetection("Pose Detection (test)", "YOLO pose model on the NPU: people and skeletons over the camera", true),
     PersonFollow("Person Follow Mode", "Follow a selected person at a set distance (no tag needed)", true),
     AudioFollow("Audio Follow", "Turn to face the audio beacon (direction from the mic array)", true),
+    Demo("Demo: Camera + Microphone", "Find a person by sound, follow them by camera, and search by sound if they are lost", true),
 }
 
 @Composable
@@ -64,6 +66,7 @@ private fun App() {
         Screen.PoseDetection -> PoseDetectionScreen(onBack = goHome)
         Screen.PersonFollow -> PersonFollowScreen(onBack = goHome)
         Screen.AudioFollow -> AudioFollowScreen(onBack = goHome)
+        Screen.Demo -> DemoScreen(onBack = goHome)
         // Screens that aren't built yet can't be opened from the menu.
         else -> HomeScreen(onOpen = { screen = it })
     }

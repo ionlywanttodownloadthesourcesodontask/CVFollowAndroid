@@ -89,7 +89,7 @@ class AudioFollowSettingsStore(context: Context) {
 }
 
 /** What the screen shows about the beacon; written on the serial reader thread. */
-private data class BeaconView(
+internal data class BeaconView(
     val heading: BeaconHeading? = null,
     val receivedAtNs: Long = 0L,
     /** Angle to the sound relative to the robot's front (offset/reverse applied), degrees. */
@@ -103,6 +103,36 @@ private data class BeaconView(
 
 /** No heading packet for this long: show "no packets". (The drive loop stops on its own after 500 ms.) */
 private const val NO_PACKETS_MS = 1000L
+
+/** The screen's view of a heading packet just taken from [parser], received at [nowNs]. */
+internal fun beaconView(h: BeaconHeading, s: AudioFollowSettings, parser: BeaconParser, nowNs: Long) = BeaconView(
+    h, nowNs, AudioAlign.relativeAngle(h, s), AudioAlign.rejectReason(h, s),
+    parser.packets, parser.badCrc, parser.bridgeBytes,
+)
+
+/** True while no heading packets are arriving. Ticks, so it changes even when nothing arrives. */
+@Composable
+internal fun noHeadingPackets(b: BeaconView): Boolean {
+    var nowNs by remember { mutableLongStateOf(System.nanoTime()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(250)
+            nowNs = System.nanoTime()
+        }
+    }
+    return b.heading == null || (nowNs - b.receivedAtNs) / 1_000_000 > NO_PACKETS_MS
+}
+
+/** One line about the beacon: lock, quality, SNR and fix age, or what's wrong. */
+internal fun beaconInfoText(connected: Boolean, noPackets: Boolean, h: BeaconHeading?): String = when {
+    !connected -> "Connect to the Pico bridge to receive headings."
+    noPackets || h == null -> "No heading packets"
+    h.micFault -> "MIC FAULT (mic array or locator failed to start)"
+    !h.hasFix -> "No fix yet"
+    else -> "%s  q=%.2f  snr=%d dB  age=%s  cpu=%d µs".format(
+        if (h.locked) "LOCK" else "acq", h.quality, h.snrDb, h.ageMs?.let { "$it ms" } ?: "none", h.computeUs,
+    )
+}
 
 @Composable
 fun AudioFollowScreen(onBack: () -> Unit) {
@@ -162,10 +192,7 @@ fun AudioFollowScreen(onBack: () -> Unit) {
                 val now = System.nanoTime()
                 val out = follow.update(AudioAlign.target(h, s), now)
                 output.value = out
-                beacon.value = BeaconView(
-                    h, now, AudioAlign.relativeAngle(h, s), AudioAlign.rejectReason(h, s),
-                    parser.packets, parser.badCrc, parser.bridgeBytes,
-                )
+                beacon.value = beaconView(h, s, parser, now)
                 val drive = runtime.drive
                 if (drive != null) {
                     if (runtime.following) drive.setCommand(0f, out.w * runtime.turnSign) else drive.setCommand(0f, 0f)
@@ -175,18 +202,9 @@ fun AudioFollowScreen(onBack: () -> Unit) {
         onDispose { conn.onReceive = null }
     }
 
-    // Tick so "no packets" shows even when nothing arrives.
-    var nowNs by remember { mutableLongStateOf(System.nanoTime()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(250)
-            nowNs = System.nanoTime()
-        }
-    }
-
     val b by beacon.collectAsStateWithLifecycle()
     val out by output.collectAsStateWithLifecycle()
-    val noPackets = b.heading == null || (nowNs - b.receivedAtNs) / 1_000_000 > NO_PACKETS_MS
+    val noPackets = noHeadingPackets(b)
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -212,19 +230,7 @@ fun AudioFollowScreen(onBack: () -> Unit) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Compass(b, noPackets, settings, Modifier.fillMaxHeight().aspectRatio(1f))
                 }
-                val h = b.heading
-                val info = when {
-                    !conn.connected -> "Connect to the Pico bridge to receive headings."
-                    noPackets -> "No heading packets"
-                    h != null && h.micFault -> "MIC FAULT (mic array or locator failed to start)"
-                    h != null && !h.hasFix -> "No fix yet"
-                    h != null -> "%s  q=%.2f  snr=%d dB  age=%s  cpu=%d µs".format(
-                        if (h.locked) "LOCK" else "acq", h.quality, h.snrDb,
-                        h.ageMs?.let { "$it ms" } ?: "none", h.computeUs,
-                    )
-                    else -> ""
-                }
-                Text(info, style = MaterialTheme.typography.bodyMedium)
+                Text(beaconInfoText(conn.connected, noPackets, b.heading), style = MaterialTheme.typography.bodyMedium)
                 if (!noPackets && b.rejectReason != null) {
                     Text("Not turning: ${b.rejectReason}", style = MaterialTheme.typography.bodySmall)
                 }
@@ -322,9 +328,18 @@ fun AudioFollowScreen(onBack: () -> Unit) {
     }
 }
 
-/** Dial like the PC visualizer: robot front at the top, sound direction as a coloured arrow. */
+/**
+ * Dial like the PC visualizer: robot front at the top, sound direction as a coloured arrow.
+ * [angleTextSp] is the size of the angle readout; use a smaller one for a small dial.
+ */
 @Composable
-private fun Compass(b: BeaconView, noPackets: Boolean, settings: AudioFollowSettings, modifier: Modifier) {
+internal fun Compass(
+    b: BeaconView,
+    noPackets: Boolean,
+    settings: AudioFollowSettings,
+    modifier: Modifier,
+    angleTextSp: Int = 22,
+) {
     val measurer = rememberTextMeasurer()
     val ring = MaterialTheme.colorScheme.outline
     val label = MaterialTheme.colorScheme.onSurfaceVariant
@@ -363,11 +378,11 @@ private fun Compass(b: BeaconView, noPackets: Boolean, settings: AudioFollowSett
             drawCircle(color, radius = 16f, center = tip)
             val big = measurer.measure(
                 "%.1f° %s".format(abs(rel), if (rel >= 0) "right" else "left"),
-                TextStyle(fontSize = 22.sp, color = onSurface),
+                TextStyle(fontSize = angleTextSp.sp, color = onSurface),
             )
             drawText(big, topLeft = Offset(center.x - big.size.width / 2f, center.y + r * 0.3f))
         } else {
-            val t = measurer.measure("--", TextStyle(fontSize = 22.sp, color = onSurface))
+            val t = measurer.measure("--", TextStyle(fontSize = angleTextSp.sp, color = onSurface))
             drawText(t, topLeft = Offset(center.x - t.size.width / 2f, center.y + r * 0.3f))
         }
     }
