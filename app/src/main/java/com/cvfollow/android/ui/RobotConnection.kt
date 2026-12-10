@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cvfollow.android.robot.DriveController
 import com.cvfollow.android.robot.DriveStats
 import com.cvfollow.android.robot.FakeRobotLink
+import com.cvfollow.android.robot.LinkReader
 import com.cvfollow.android.robot.RobotLink
 import com.cvfollow.android.robot.RobotProtocol
 import com.cvfollow.android.robot.UsbSerialDeviceInfo
@@ -104,8 +105,15 @@ class RobotConnection internal constructor(
     /** Runs on the main thread after every disconnect, e.g. to stop following. */
     var onDisconnected: (() -> Unit)? = null
 
+    /**
+     * Bytes received from the link (e.g. audio beacon heading packets via the Pico bridge), on the
+     * reader thread. The buffer is reused: copy what you need before returning.
+     */
+    @Volatile var onReceive: ((ByteArray, Int) -> Unit)? = null
+
     val connected: Boolean get() = controller != null
 
+    private var reader: LinkReader? = null
     private var connectedDevice: String? = null
     private var pendingPermissionFor: String? = null
 
@@ -149,13 +157,19 @@ class RobotConnection internal constructor(
         connectedDevice = null
         status = reason
         onDisconnected?.invoke()
-        // close() sends stop frames and waits briefly, so keep it off the UI thread.
-        Thread({ c.close() }, "drive-close").start()
+        val r = reader
+        reader = null
+        // Stop reading, then close() sends stop frames and waits briefly: keep it off the UI thread.
+        Thread({
+            r?.close()
+            c.close()
+        }, "drive-close").start()
     }
 
     private fun start(link: RobotLink, deviceName: String?) {
         val c = DriveController(link, commandTimeoutMs = commandTimeoutMs)
         c.start()
+        reader = LinkReader(link) { bytes, n -> onReceive?.invoke(bytes, n) }.also { it.start() }
         controller = c
         connectedDevice = deviceName
         status = "Connected: ${link.name}"

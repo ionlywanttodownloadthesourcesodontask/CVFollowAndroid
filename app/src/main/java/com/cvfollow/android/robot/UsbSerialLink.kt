@@ -26,6 +26,9 @@ class UsbSerialLink private constructor(
 
     override fun write(data: ByteArray) = port.write(data, WRITE_TIMEOUT_MS)
 
+    // usb-serial-for-android allows one reader thread and one writer thread at the same time.
+    override fun read(buffer: ByteArray, timeoutMs: Int): Int = port.read(buffer, timeoutMs)
+
     override fun close() = port.close()
 
     companion object {

@@ -13,6 +13,36 @@ interface RobotLink : AutoCloseable {
 
     /** Writes all bytes or throws. Called from the drive loop thread only. */
     fun write(data: ByteArray)
+
+    /**
+     * Reads whatever has arrived into [buffer], waiting up to [timeoutMs]; returns the byte count
+     * (0 on timeout). Called from one reader thread only. Links that can't read return 0.
+     */
+    fun read(buffer: ByteArray, timeoutMs: Int): Int = 0
+}
+
+/** Reads from a [RobotLink] on its own thread and hands every chunk to [onBytes]. */
+class LinkReader(private val link: RobotLink, private val onBytes: (ByteArray, Int) -> Unit) : AutoCloseable {
+    @Volatile private var running = true
+    private val thread = Thread({
+        val buf = ByteArray(1024)
+        while (running) {
+            val n = try {
+                link.read(buf, 100)
+            } catch (e: Exception) {
+                if (running) Thread.sleep(100) // transient error; stop() ends the loop when the link closes
+                0
+            }
+            if (n > 0 && running) onBytes(buf, n)
+        }
+    }, "link-reader").apply { isDaemon = true }
+
+    fun start() = thread.start()
+
+    override fun close() {
+        running = false
+        thread.join(500)
+    }
 }
 
 /** Pretends to be a robot: accepts frames and remembers the last one. For testing without hardware. */
@@ -30,6 +60,20 @@ class FakeRobotLink : RobotLink {
     override fun write(data: ByteArray) {
         lastFrame = data.copyOf()
         framesWritten++
+    }
+
+    private var beaconSeq = 0
+    private val startNs = System.nanoTime()
+
+    /** Simulated audio beacon: a heading packet every 100 ms, sweeping slowly around the circle. */
+    override fun read(buffer: ByteArray, timeoutMs: Int): Int {
+        Thread.sleep(100)
+        val t = (System.nanoTime() - startNs) / 1e9
+        val heading = ((t * 18.0) % 360.0).toFloat() // one turn every 20 s
+        val flags = BeaconHeading.HAS_FIX or BeaconHeading.NEW or BeaconHeading.LOCKED
+        val packet = BeaconParser.encode(BeaconHeading(beaconSeq++ and 0xFFFF, flags, heading, heading, 0.9f, 20, 50, 900))
+        packet.copyInto(buffer)
+        return packet.size
     }
 
     override fun close() = Unit
